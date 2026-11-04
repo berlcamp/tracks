@@ -1,5 +1,5 @@
 import {
-  Activity, Layers, LayoutDashboard, MonitorPlay, Settings, Table, Wallet,
+  Activity, Layers, LayoutDashboard, MonitorPlay, Package, Settings, Table, Wallet,
 } from 'lucide-react'
 import type { NavItem } from '@/lib/nav'
 
@@ -10,6 +10,7 @@ const ICONS = {
   wallet: Wallet,
   activity: Activity,
   presentation: MonitorPlay,
+  package: Package,
   settings: Settings,
 } as const
 

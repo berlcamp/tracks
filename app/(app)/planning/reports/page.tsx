@@ -23,6 +23,7 @@ export default async function PlanningReportsPage({
   // are on their AIP screen where they belong.
   await requireRole([
     'planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+    'bac_secretariat',
   ])
 
   const q = await searchParams

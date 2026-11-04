@@ -17,6 +17,7 @@ export default async function PresentPage({
 }) {
   await requireRole([
     'planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+    'bac_secretariat',
   ])
 
   const q = await searchParams

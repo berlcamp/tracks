@@ -207,13 +207,24 @@ async function transition(
   }
 }
 
-export const submitPpmp = (ppmpId: string) => transition('submit_ppmp', ppmpId)
-export const returnPpmp = (ppmpId: string) => transition('return_ppmp', ppmpId)
-export const issuePpmp = (ppmpId: string) => transition('issue_ppmp', ppmpId)
-export const recallPpmp = (ppmpId: string, reason: string) =>
-  transition('recall_ppmp', ppmpId, reason)
-export const startPpmpUpdate = (ppmpId: string, reason: string) =>
-  transition('start_ppmp_update', ppmpId, reason)
+// Declared as functions, not `export const x = () => ...`: a "use server" file
+// may export only async function declarations, and Next refuses to compile one
+// that exports anything else.
+export async function submitPpmp(ppmpId: string): Promise<ActionResult> {
+  return transition('submit_ppmp', ppmpId)
+}
+export async function returnPpmp(ppmpId: string): Promise<ActionResult> {
+  return transition('return_ppmp', ppmpId)
+}
+export async function issuePpmp(ppmpId: string): Promise<ActionResult> {
+  return transition('issue_ppmp', ppmpId)
+}
+export async function recallPpmp(ppmpId: string, reason: string): Promise<ActionResult> {
+  return transition('recall_ppmp', ppmpId, reason)
+}
+export async function startPpmpUpdate(ppmpId: string, reason: string): Promise<ActionResult> {
+  return transition('start_ppmp_update', ppmpId, reason)
+}
 
 export async function openPpmp(aipId: string): Promise<ActionResult<{ id: string }>> {
   try {

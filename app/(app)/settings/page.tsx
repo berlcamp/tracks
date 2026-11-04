@@ -8,7 +8,9 @@ import { UsersPanel } from '@/components/settings/users-panel'
 import { StatutoryFundsPanel } from '@/components/settings/statutory-funds-panel'
 import { DemoPanel, type DemoStanding } from '@/components/settings/demo-panel'
 import { DeleteDataPanel } from '@/components/settings/delete-data-panel'
+import { ProcurementModesPanel } from '@/components/settings/procurement-modes-panel'
 import { listFundsWithDepartments } from '@/lib/data/statutory'
+import { listProcurementModes } from '@/lib/data/ppmp'
 import type { AipPeriod, Department, Sector, UserRole } from '@/types/tracks'
 
 export const dynamic = 'force-dynamic'
@@ -40,7 +42,7 @@ export default async function SettingsPage() {
   const session = await requireRole(['planning_admin'])
   const supabase = await createClient()
 
-  const [sectors, departments, periods, users, invites, funds, demo] = await Promise.all([
+  const [sectors, departments, periods, users, invites, funds, demo, modes] = await Promise.all([
     supabase.from('sectors').select('*').order('sort_order'),
     supabase.from('departments').select('*').order('sort_order'),
     supabase.from('aip_periods').select('*').order('year', { ascending: false }),
@@ -56,6 +58,7 @@ export default async function SettingsPage() {
     // every other one, and this panel is where somebody decides to turn it
     // back on.
     supabase.rpc('demo_standing'),
+    listProcurementModes({ includeInactive: true }),
   ])
 
   const demoState = (demo.data ?? { enabled: false, period: null }) as DemoState
@@ -75,6 +78,7 @@ export default async function SettingsPage() {
           <TabsTrigger value="sectors">Sectors</TabsTrigger>
           <TabsTrigger value="departments">Departments</TabsTrigger>
           <TabsTrigger value="funds">Statutory funds</TabsTrigger>
+          <TabsTrigger value="modes">Procurement modes</TabsTrigger>
           <TabsTrigger value="periods">AIP periods</TabsTrigger>
           <TabsTrigger value="users">Access</TabsTrigger>
           <TabsTrigger value="demo">Demo</TabsTrigger>
@@ -95,6 +99,9 @@ export default async function SettingsPage() {
             funds={funds}
             departments={(departments.data ?? []) as Department[]}
           />
+        </TabsContent>
+        <TabsContent value="modes" className="mt-5">
+          <ProcurementModesPanel modes={modes} />
         </TabsContent>
         <TabsContent value="periods" className="mt-5">
           <PeriodsPanel periods={(periods.data ?? []) as AipPeriod[]} />

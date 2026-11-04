@@ -5,7 +5,7 @@ export interface NavItem {
   label: string
   href: string
   icon: 'layout-dashboard' | 'table' | 'layers' | 'wallet' | 'activity'
-    | 'presentation' | 'settings'
+    | 'presentation' | 'package' | 'settings'
   /** Roles that see this item. Empty means everyone provisioned. */
   roles?: UserRole[]
 }
@@ -30,7 +30,16 @@ export const NAV: NavSection[] = [
       { label: 'Submissions', href: routes.aips, icon: 'table',
         roles: ['planning_staff', 'planning_admin', 'viewer'] },
       { label: 'Consolidated AIP', href: routes.consolidated, icon: 'layers',
-        roles: ['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer'] },
+        roles: ['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+          'bac_secretariat'] },
+    ],
+  },
+  {
+    // Every provisioned role reads the plans; what each may do on one is the
+    // database's to say.
+    label: 'Procurement',
+    items: [
+      { label: 'PPMP', href: routes.ppmps, icon: 'package' },
     ],
   },
   {
@@ -40,7 +49,8 @@ export const NAV: NavSection[] = [
       // programme — a department has no call to present the city's AIP, and
       // its own figures are on its AIP screen.
       { label: 'AIP Presentation', href: routes.planningReports, icon: 'presentation',
-        roles: ['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer'] },
+        roles: ['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+          'bac_secretariat'] },
     ],
   },
   {

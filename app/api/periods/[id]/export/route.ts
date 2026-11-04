@@ -8,7 +8,8 @@ import { buildAipWorkbook } from '@/lib/aip/workbook'
  * With `?fund=<id>`, one statutory fund on a single worksheet instead.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  await requireRole(['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer'])
+  await requireRole(['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+    'bac_secretariat'])
   const { id } = await params
 
   const kind = request.nextUrl.searchParams.get('kind') === 'supplemental'

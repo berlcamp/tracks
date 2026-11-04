@@ -7,7 +7,7 @@ import { getFundTotals } from '@/lib/data/statutory'
 import { moneyTotal } from '@/lib/format'
 import { getConsolidated, getPeriods, resolvePeriod } from '@/lib/data/aip'
 import {
-  PERIOD_STATUS_LABELS, canFinalizePeriod, canSetPeriodStatus,
+  PERIOD_STATUS_LABELS, canFinalizePeriod, canOpenPpmp, canSetPeriodStatus,
 } from '@/lib/auth/permissions'
 import { routes } from '@/lib/routes'
 import Link from 'next/link'
@@ -15,6 +15,8 @@ import { ConsolidatedGrid } from '@/components/aip/consolidated-grid'
 import { FinalizePanel } from '@/components/aip/finalize-panel'
 import { PeriodPicker } from '@/components/aip/period-picker'
 import { PeriodStatusControl } from '@/components/aip/period-status-control'
+import { OpenPpmpControl } from '@/components/ppmp/open-ppmp-control'
+import { listPpmpTotals } from '@/lib/data/ppmp'
 import { PaperTrailButton, type AipActionRow } from '@/components/aip/paper-trail'
 import { createClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
@@ -29,6 +31,7 @@ export default async function ConsolidatedPage({
 }) {
   const session = await requireRole([
     'planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+    'bac_secretariat',
   ])
 
   const { period: requestedPeriod, kind: requestedKind, fund: requestedFund } =
@@ -80,12 +83,12 @@ export default async function ConsolidatedPage({
   // the rows on screen would have the panel say "ready" over the annual
   // programme while the RPC refused over a supplemental nobody had read.
   const [{ data: submissions }, { data: reviewRows }] = await Promise.all([
-    supabase.from('v_aip_totals').select('status, kind, fund_id').eq('period_id', period.id),
+    supabase.from('v_aip_totals').select('aip_id, status, kind, fund_id').eq('period_id', period.id),
     supabase.from('v_ppa_rows').select('planning_status, fund_id')
       .eq('period_id', period.id).eq('row_kind', 'ppa'),
   ])
   const allSubmissions =
-    (submissions ?? []) as { status: string; kind: string; fund_id: string | null }[]
+    (submissions ?? []) as { aip_id: string; status: string; kind: string; fund_id: string | null }[]
   // Counted over the annual programme alone, because that is now exactly what
   // finalize_aip_period() counts. A half-encoded 1% LCPC is not a reason to
   // hold the document the LDC votes on — but it is worth saying out loud, so
@@ -98,6 +101,17 @@ export default async function ConsolidatedPage({
     .filter((s) => s.fund_id && (s.status === 'draft' || s.status === 'returned')).length
   const programme = ((reviewRows ?? []) as
     { planning_status: string; fund_id: string | null }[]).filter((r) => !r.fund_id)
+
+  // The accepted documents of the programme on screen, and how many already
+  // have a plan. Encoding opens for the annual programme, a supplemental and a
+  // fund separately, so the count is for this (period, kind, fund) alone.
+  const accepted = allSubmissions.filter((s) =>
+    s.status === 'accepted' && s.kind === kind && s.fund_id === fundId)
+  const planned = new Set(
+    (await listPpmpTotals(period.id, { kind, fundId })).map((p) => p.aip_id))
+  const openedCount = accepted.filter((s) => planned.has(s.aip_id)).length
+  const mayOpenPpmp = canOpenPpmp(session.role, session.isSuperAdmin)
+    && (period.is_demo || period.status === 'approved' || period.status === 'closed')
 
   // Only the funds actually filed against. "40m across 4 statutory funds" when
   // three of them are empty states a spread that does not exist.
@@ -126,6 +140,15 @@ export default async function ConsolidatedPage({
           ) : null}
           {maySetStatus ? (
             <PeriodStatusControl periodId={period.id} status={period.status} />
+          ) : null}
+          {mayOpenPpmp ? (
+            <OpenPpmpControl
+              periodId={period.id}
+              kind={kind}
+              fundId={fundId}
+              eligibleCount={accepted.length}
+              openCount={openedCount}
+            />
           ) : null}
           {/* The paper trail is the annual programme's legs with the LDC, the
               Mayor and the City Council — recorded against the period, not
