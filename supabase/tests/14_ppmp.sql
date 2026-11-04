@@ -2328,6 +2328,94 @@ select tracks_test.ok(
       and p.proname in ('record_budget_enactment', 'record_ppa_budget_adjustment', 'link_ppmp_enactment')),
   'P6z. All three are SECURITY DEFINER with a fixed search_path, for authenticated and not anon');
 
+-- ---------------------------------------------------------------------------
+-- P7. Rebuilding the demo year reaches nothing outside it.
+--   Plants a plan and an enactment in the demo year, and an adjustment on a
+--   demo PPA recorded under a REAL period's enactment. The last would survive
+--   a delete that found adjustments only through the demo year's enactments,
+--   and would then block deleting the demo document it points at.
+
+select quote_literal(p.id) as "DEMO_PPA7"
+  from tracks.ppas p where p.aip_id = :DEMO_AIP and p.row_kind = 'ppa'
+ order by p.sort_order limit 1 \gset
+
+insert into tracks.ppmps (aip_id) values (:DEMO_AIP) on conflict (aip_id) do nothing;
+select quote_literal(id) as "DEMO_PLAN7" from tracks.ppmps where aip_id = :DEMO_AIP \gset
+insert into tracks.ppmp_items (ppmp_id, aip_id, ppa_id, department_id, description,
+                               procurement_type, quantity, unit, unit_cost, sort_order)
+select :DEMO_PLAN7, :DEMO_AIP, :DEMO_PPA7, :CHO, 'Demo line planted for the scoping test',
+       'goods', 1, 'lot', 1000, 99
+ where not exists (select 1 from tracks.ppmp_items where ppmp_id = :DEMO_PLAN7);
+insert into tracks.budget_enactments (period_id, ordinance_no, enacted_on)
+select :DEMO_PERIOD, 'AO-DEMO-7', current_date
+ where not exists (select 1 from tracks.budget_enactments where ordinance_no = 'AO-DEMO-7');
+insert into tracks.budget_enactments (period_id, ordinance_no, enacted_on)
+values (:P36, 'AO-REAL-7', '2036-02-01');
+select quote_literal(id) as "REAL_ENACT7" from tracks.budget_enactments where ordinance_no = 'AO-REAL-7' \gset
+insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+values (:REAL_ENACT7, :DEMO_PPA7, 500, 'Recorded under a real ordinance');
+
+create temporary table demo_scope_baseline as
+select
+  (select count(*) from tracks.ppmps m join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)      as ppmps,
+  (select count(*) from tracks.ppmp_items i join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)      as items,
+  (select count(*) from tracks.ppmp_item_reviews r join tracks.ppmp_items i on i.id = r.item_id
+    join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)      as reviews,
+  (select count(*) from tracks.ppmp_versions v join tracks.ppmps m on m.id = v.ppmp_id
+    join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)      as versions,
+  (select count(*) from tracks.budget_enactments e
+    join tracks.aip_periods per on per.id = e.period_id where not per.is_demo)      as enactments,
+  (select count(*) from tracks.ppa_budget_adjustments x join tracks.ppas p on p.id = x.ppa_id
+    join tracks.aips a on a.id = p.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)      as adjustments;
+grant select on demo_scope_baseline to authenticated;
+
+select tracks_test.ok(
+  (select ppmps > 0 and items > 0 and enactments > 0 from demo_scope_baseline),
+  'P7a. Control: there are real plans, lines and enactments beside the demo ones');
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.rebuild_demo_data();
+select tracks_test.logout();
+
+select tracks_test.ok(
+  (select count(*) from tracks.ppmps m join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)
+    = (select ppmps from demo_scope_baseline)
+  and (select count(*) from tracks.ppmp_items i join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)
+    = (select items from demo_scope_baseline)
+  and (select count(*) from tracks.ppmp_item_reviews r join tracks.ppmp_items i on i.id = r.item_id
+    join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)
+    = (select reviews from demo_scope_baseline)
+  and (select count(*) from tracks.ppmp_versions v join tracks.ppmps m on m.id = v.ppmp_id
+    join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)
+    = (select versions from demo_scope_baseline),
+  'P7b. A rebuild moves no real plan, line, review or issued version');
+select tracks_test.ok(
+  (select count(*) from tracks.budget_enactments e
+    join tracks.aip_periods per on per.id = e.period_id where not per.is_demo)
+    = (select enactments from demo_scope_baseline)
+  and (select count(*) from tracks.ppa_budget_adjustments x join tracks.ppas p on p.id = x.ppa_id
+    join tracks.aips a on a.id = p.aip_id
+    join tracks.aip_periods per on per.id = a.period_id where not per.is_demo)
+    = (select adjustments from demo_scope_baseline)
+  and exists (select 1 from tracks.budget_enactments where id = :REAL_ENACT7),
+  'P7c. ... nor a real enactment or the adjustments recorded under one');
+select tracks_test.ok(
+  not exists (select 1 from tracks.ppmps where id = :DEMO_PLAN7)
+  and not exists (select 1 from tracks.budget_enactments where ordinance_no = 'AO-DEMO-7'),
+  'P7d. The demo plan and the demo enactment are gone');
+select tracks_test.eq(
+  (select count(*) from tracks.ppa_budget_adjustments where ppa_id = :DEMO_PPA7), 0::bigint,
+  'P7e. An adjustment on a demo PPA under a real enactment is cleared, so the demo document can be deleted');
+
 -- Reference data and the trail must survive the wipe; rows around the lines
 -- must exist for the wipe to have anything to refuse.
 insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks)

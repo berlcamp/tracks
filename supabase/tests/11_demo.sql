@@ -35,12 +35,29 @@ select
   (select coalesce(sum(amount_total), 0) from tracks.ppas pp
     join tracks.aips a on a.id = pp.aip_id
     join tracks.aip_periods p on p.id = a.period_id
-   where not p.is_demo)                                                as pesos;
+   where not p.is_demo)                                                as pesos,
+  (select count(*) from tracks.ppmps m
+    join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods p on p.id = a.period_id
+   where not p.is_demo)                                                as ppmps,
+  (select count(*) from tracks.ppmp_items i
+    join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods p on p.id = a.period_id
+   where not p.is_demo)                                                as ppmp_items;
 
 -- The baseline is read back from inside `set role authenticated`, so it has to
 -- be readable there: a temp table belongs to the session's own role and grants
 -- nothing to anybody else by default.
 grant select on demo_baseline to authenticated;
+
+-- Five more offices in the social sector, so the demo year has enough accepted
+-- documents to hold four procurement plans and still leave one unopened. They
+-- are removed again at the foot of the file, after a rebuild has cleared every
+-- document they filed.
+insert into tracks.departments (sector_id, code, name, display_name, code_number, sort_order)
+select '50000000-0000-0000-0000-000000000003', 'DX' || n, 'Demo Office ' || n,
+       'Demo Office ' || n || ' (DX' || n || ')', 900 + n, 1 + n
+from generate_series(1, 5) n;
 
 -- ---------------------------------------------------------------------------
 -- 74. The switch builds a year
@@ -255,6 +272,181 @@ select tracks_test.eq(
   (select pesos from demo_baseline),
   '77h. And not one real peso moved');
 select tracks_test.logout();
+
+
+-- ---------------------------------------------------------------------------
+-- 78. The demo year holds procurement plans
+-- ---------------------------------------------------------------------------
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+
+select tracks_test.ok(
+  (select count(*) = 4 from tracks.v_ppmp_totals t
+    where t.period_id = :'demo_period'::uuid)
+  and exists (select 1 from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid
+               and t.status = 'issued' and t.stage = 'final' and t.version_no = 2)
+  and exists (select 1 from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid
+               and t.status = 'issued' and t.stage = 'indicative' and t.version_no = 1)
+  and exists (select 1 from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid
+               and t.status = 'returned')
+  and exists (select 1 from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid
+               and t.status = 'draft'),
+  '78a. The demo year holds one plan each: issued Final v2, issued Indicative v1, returned, draft');
+
+select tracks_test.ok(
+  (select count(*) from tracks.aips a
+    where a.period_id = :'demo_period'::uuid and a.status = 'accepted')
+  > (select count(*) from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid),
+  '78b. An accepted document is left unopened');
+
+select tracks_test.ok(
+  (select bool_and(t.over_limit_count = 0 and t.line_count between 3 and 6)
+     from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid)
+  and not exists (select 1 from tracks.v_ppmp_ppa_standing st
+                   join tracks.v_ppmp_totals t on t.ppmp_id = st.ppmp_id
+                  where t.period_id = :'demo_period'::uuid and st.over_limit),
+  '78c. Every plan has three to six lines and none is over its limit');
+
+select tracks_test.ok(
+  (select bool_and(exists (select 1 from tracks.v_ppmp_rows r
+                            where r.ppmp_id = t.ppmp_id and r.by_administration))
+     from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid)
+  and (select count(distinct r.procurement_type) from tracks.v_ppmp_rows r
+        join tracks.v_ppmp_totals t on t.ppmp_id = r.ppmp_id
+       where t.period_id = :'demo_period'::uuid) >= 3,
+  '78d. Each plan has a line by administration, and the lines span the procurement types');
+
+-- The issued plans reprint from their snapshot, so its shape has to be the one
+-- issue_ppmp writes.
+select tracks_test.ok(
+  (select count(*) = 3 from tracks.ppmp_versions v
+    join tracks.v_ppmp_totals t on t.ppmp_id = v.ppmp_id
+   where t.period_id = :'demo_period'::uuid)
+  and (select bool_and(
+         (v.snapshot ?& array['fiscal_year','department','stage','version_no','total','rows'])
+         and jsonb_array_length(v.snapshot -> 'rows') > 0
+         and (v.snapshot -> 'rows' -> 0) ?& array['id','line_no','ppa_ref_code','mode_name',
+               'quantity','amount','supporting_documents','procurement_start'])
+        from tracks.ppmp_versions v
+        join tracks.v_ppmp_totals t on t.ppmp_id = v.ppmp_id
+       where t.period_id = :'demo_period'::uuid),
+  '78e. The issued versions carry a snapshot in the shape issue_ppmp writes');
+
+select tracks_test.ok(
+  (select bool_and((v.snapshot ->> 'total')::numeric = t.total
+                   and jsonb_array_length(v.snapshot -> 'rows') = t.line_count)
+     from tracks.ppmp_versions v
+     join tracks.v_ppmp_totals t on t.ppmp_id = v.ppmp_id
+    where t.period_id = :'demo_period'::uuid and v.version_no = t.version_no
+      and t.status = 'issued'),
+  '78f. The current version''s snapshot states the plan''s own total and line count');
+
+select tracks_test.ok(
+  (select count(*) = 2 from tracks.ppmp_versions v
+    join tracks.v_ppmp_totals t on t.ppmp_id = v.ppmp_id
+   where t.period_id = :'demo_period'::uuid and t.stage = 'final')
+  and (select v.stage from tracks.ppmp_versions v
+        join tracks.v_ppmp_totals t on t.ppmp_id = v.ppmp_id
+       where t.period_id = :'demo_period'::uuid and t.stage = 'final'
+         and v.version_no = 1) = 'indicative',
+  '78g. The Final plan keeps its Indicative version 1 beside version 2');
+
+select tracks_test.ok(
+  (select bool_and(t.dept_approved = t.line_count and t.bac_approved = t.line_count)
+     from tracks.v_ppmp_totals t
+    where t.period_id = :'demo_period'::uuid and t.status = 'issued'),
+  '78h. Every line of an issued plan is approved at both stages');
+
+select tracks_test.ok(
+  exists (select 1 from tracks.v_ppmp_totals t
+           where t.period_id = :'demo_period'::uuid and t.status = 'returned'
+             and t.bac_returned >= 1 and t.dept_pending >= 1)
+  and exists (select 1 from tracks.v_ppmp_rows r
+               where r.plan_status = 'returned' and r.bac_status = 'returned'
+                 and r.bac_remarks is not null and r.dept_status = 'pending'
+                 and r.aip_id in (select aip_id from tracks.v_ppmp_totals
+                                   where period_id = :'demo_period'::uuid)),
+  '78i. The returned plan has a line returned by the BAC with a remark, and the head''s approval withdrawn');
+
+select tracks_test.ok(
+  (select count(*) = 1 from tracks.budget_enactments e where e.period_id = :'demo_period'::uuid)
+  and (select count(*) = 1 from tracks.ppa_budget_adjustments x
+        join tracks.budget_enactments e on e.id = x.enactment_id
+       where e.period_id = :'demo_period'::uuid)
+  and exists (select 1 from tracks.v_ppmp_ppa_standing st
+               join tracks.v_ppmp_totals t on t.ppmp_id = st.ppmp_id
+              where t.period_id = :'demo_period'::uuid and t.stage = 'final'
+                and st.limit_source = 'enacted'),
+  '78j. The Final plan stands beside one enactment with one adjustment, and is held to it');
+
+-- ---------------------------------------------------------------------------
+-- 79. A reset puts the plans back
+-- ---------------------------------------------------------------------------
+
+select coalesce(sum(t.total), 0) as seeded_plan_total, count(*) as seeded_plans
+  from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid \gset
+select count(*) as seeded_lines from tracks.v_ppmp_rows r
+  where r.aip_id in (select aip_id from tracks.v_ppmp_totals where period_id = :'demo_period'::uuid) \gset
+select tracks_test.logout();
+
+-- Edited as the owner: no office may touch an issued plan, which is why the
+-- demonstration offers a reset at all.
+update tracks.ppmp_items set unit_cost = unit_cost * 3
+ where aip_id in (select a.id from tracks.aips a where a.period_id = :'demo_period'::uuid);
+delete from tracks.ppmp_item_reviews where item_id in (
+  select i.id from tracks.ppmp_items i
+   where i.aip_id in (select a.id from tracks.aips a where a.period_id = :'demo_period'::uuid));
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select sum(t.total) from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid)
+    <> :seeded_plan_total::numeric,
+  '79a. Control: editing the demo plans moved their total');
+
+select tracks.rebuild_demo_data();
+
+select tracks_test.eq(
+  (select sum(t.total) from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid),
+  :seeded_plan_total::numeric,
+  '79b. A reset restores the seeded plan total');
+select tracks_test.eq(
+  (select count(*) from tracks.v_ppmp_totals t where t.period_id = :'demo_period'::uuid),
+  :seeded_plans::bigint,
+  '79c. ... and the same number of plans');
+select tracks_test.eq(
+  (select count(*) from tracks.v_ppmp_rows r
+    where r.aip_id in (select aip_id from tracks.v_ppmp_totals where period_id = :'demo_period'::uuid)),
+  :seeded_lines::bigint,
+  '79d. ... and the same number of lines, with none left over from before');
+select tracks_test.logout();
+
+-- ---------------------------------------------------------------------------
+-- 80. Plans did not leave the demo year
+-- ---------------------------------------------------------------------------
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  (select count(*) from tracks.ppmps m
+    join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods p on p.id = a.period_id where not p.is_demo),
+  (select ppmps from demo_baseline),
+  '80a. Not one real procurement plan was touched');
+select tracks_test.eq(
+  (select count(*) from tracks.ppmp_items i
+    join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods p on p.id = a.period_id where not p.is_demo),
+  (select ppmp_items from demo_baseline),
+  '80b. Nor one real procurement line');
+select tracks_test.logout();
+
+-- Left off, and the five extra offices removed with the documents they filed
+-- (a rebuild without them clears those), so the suites that follow see the
+-- fixtures alone.
+update tracks.departments set active = false where code like 'DX_';
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.rebuild_demo_data();
+select tracks_test.logout();
+delete from tracks.departments where code like 'DX_';
 
 -- Left off, so the suites that follow and any hand inspection see the real
 -- programme alone.
