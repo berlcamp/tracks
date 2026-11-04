@@ -307,7 +307,10 @@ begin
       using errcode = '23514';
   end if;
 
-  select string_agg(coalesce(ref_code, description), ', ' order by ppa_sort_order) into v_ppas
+  select string_agg(
+           format('%s (programmed %s, limit %s)',
+                  coalesce(ref_code, description), programmed, limit_amount),
+           ', ' order by ppa_sort_order) into v_ppas
     from tracks.v_ppmp_ppa_standing
    where ppmp_id = p_ppmp_id and over_limit;
   if v_ppas is not null then
@@ -565,7 +568,10 @@ begin
       using errcode = '23514';
   end if;
 
-  select string_agg(coalesce(ref_code, description), ', ' order by ppa_sort_order) into v_ppas
+  select string_agg(
+           format('%s (programmed %s, limit %s)',
+                  coalesce(ref_code, description), programmed, limit_amount),
+           ', ' order by ppa_sort_order) into v_ppas
     from tracks.v_ppmp_ppa_standing
    where ppmp_id = p_ppmp_id and over_limit;
   if v_ppas is not null then

@@ -1242,7 +1242,8 @@ select tracks_test.login(:CMO_HEAD::uuid);
 select tracks.review_ppmp_item(:L3::uuid, 'approved');
 select tracks_test.raises(
   format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
-  '23514', 'REF-Q', 'P5e. 40000 against a limit of 30000 is refused, naming the PPA');
+  '23514', 'REF-Q (programmed 40000.00, limit 30000.00)',
+  'P5e. 40000 against a limit of 30000 is refused, naming the PPA and both amounts');
 select tracks.withdraw_ppmp_item_approval(:L3::uuid, 'Over the limit');
 update tracks.ppmp_items set unit_cost = 20000 where id = :L3;
 select tracks.review_ppmp_item(:L3::uuid, 'approved');
@@ -1493,7 +1494,8 @@ update tracks.ppas set amount_mooe = 15000 where id = :PPA_Q;
 select tracks_test.login(:BAC::uuid);
 select tracks_test.raises(
   format('select tracks.issue_ppmp(%L)', tracks_test.p41(1)),
-  '23514', 'REF-Q', 'P5o. Issuing re-checks the limit, and names the PPA now over it');
+  '23514', 'REF-Q (programmed 20100.00, limit 15000.00)',
+  'P5o. Issuing re-checks the limit, and names the PPA now over it with both amounts');
 select tracks_test.eq(
   (tracks.review_ppmp_item(:L3::uuid, 'returned', 'Reduce to the new limit')).decision, 'returned',
   'P5o. The BAC can return a line it had already approved');
