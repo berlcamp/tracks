@@ -168,6 +168,10 @@ function friendly(message: string): string {
   if (message.includes('ppas_schedule_order')) {
     return 'The completion date cannot be before the start date.'
   }
+  // The PPA is the anchor of procurement lines, restricted on delete.
+  if (message.includes('ppmp_items')) {
+    return 'This PPA has procurement lines. Remove them first.'
+  }
   if (message.includes('row-level security')) {
     return 'This AIP is locked. You can only change items City Planning returned to you.'
   }

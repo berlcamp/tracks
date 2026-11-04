@@ -65,6 +65,27 @@ export const routes = {
   monitoringPpa: (ppaId: string) => `/monitoring/${ppaId}` as const,
   budget: '/budget',
   budgetPpa: (ppaId: string) => `/budget/${ppaId}` as const,
+  ppmps: '/ppmp',
+  ppmpsFor: (periodId: string) => `/ppmp?period=${periodId}` as const,
+  ppmp: (id: string) => `/ppmp/${id}` as const,
+  /** `versionNo` prints an issued version; without it, the plan as it stands. */
+  ppmpExport: (id: string, versionNo?: number) =>
+    versionNo === undefined
+      ? (`/api/ppmp/${id}/export` as const)
+      : (`/api/ppmp/${id}/export?version=${versionNo}` as const),
+  ppmpConsolidated: '/ppmp/consolidated',
+  ppmpConsolidatedFor: (
+    periodId: string,
+    kind: 'annual' | 'supplemental' = 'annual',
+    fundId?: string | null,
+  ) => {
+    const params = new URLSearchParams({ period: periodId })
+    if (kind === 'supplemental') params.set('kind', 'supplemental')
+    if (fundId) params.set('fund', fundId)
+    return `/ppmp/consolidated?${params.toString()}`
+  },
+  ppmpEnactments: '/ppmp/enactments',
+  ppmpEnactmentsFor: (periodId: string) => `/ppmp/enactments?period=${periodId}` as const,
   settings: '/settings',
   settingsSectors: '/settings/sectors',
   settingsDepartments: '/settings/departments',

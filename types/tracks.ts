@@ -292,3 +292,154 @@ export interface StatutoryFundTotals {
   remaining_amount: number | null
   document_count: number
 }
+
+// ---------------------------------------------------------------------------
+// Project Procurement Management Plan
+// ---------------------------------------------------------------------------
+//
+// Quantities and pesos arrive from PostgREST as numbers or strings depending on
+// the column and are only ever formatted, never summed: every total is a column
+// of a view.
+
+export type PpmpStatus = 'draft' | 'submitted' | 'returned' | 'issued'
+export type PpmpStage = 'indicative' | 'final'
+export type ProcurementType = 'goods' | 'goods_gss' | 'infrastructure' | 'consulting'
+export type PpmpReviewDecision = 'approved' | 'returned'
+export type PpmpReviewStage = 'department' | 'bac'
+
+/** A row of tracks.ppmps. */
+export interface Ppmp {
+  id: string
+  aip_id: string
+  status: PpmpStatus
+  stage: PpmpStage | null
+  version_no: number
+  enactment_id: string | null
+  opened_at: string
+  opened_by: string | null
+  submitted_at: string | null
+  submitted_by: string | null
+  issued_at: string | null
+  issued_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** A row of tracks.v_ppmp_rows: one procurement line, ready to render. */
+export interface PpmpRow {
+  id: string
+  ppmp_id: string
+  aip_id: string
+  ppa_id: string
+  department_id: string
+  description: string
+  procurement_type: ProcurementType
+  by_administration: boolean
+  lot_label: string | null
+  quantity: string | number
+  unit: string
+  size_spec: string | null
+  mode_id: string | null
+  pre_procurement_conference: boolean | null
+  procurement_start: string | null
+  procurement_end: string | null
+  delivery_start: string | null
+  delivery_end: string | null
+  source_of_funds: string | null
+  unit_cost: string | number
+  amount: string | number
+  supporting_documents: string[]
+  market_scoping_attached: boolean
+  remarks: string | null
+  changed_in_version: number | null
+  sort_order: number
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  line_no: number
+  ppa_ref_code: string | null
+  ppa_description: string
+  ppa_sort_order: number
+  mode_name: string | null
+  author_name: string | null
+  dept_status: ReviewStatus
+  bac_status: ReviewStatus
+  dept_remarks: string | null
+  bac_remarks: string | null
+  plan_status: PpmpStatus
+  plan_stage: PpmpStage | null
+  aip_status: AipStatus
+  period_status: PeriodStatus
+}
+
+/** A row of tracks.v_ppmp_ppa_standing: a PPA's limit against its lines. */
+export interface PpmpPpaStanding {
+  ppmp_id: string
+  aip_id: string
+  ppa_id: string
+  ref_code: string | null
+  description: string
+  ppa_sort_order: number
+  limit_amount: string | number
+  limit_source: 'aip' | 'enacted'
+  programmed: string | number
+  remaining: string | number
+  over_limit: boolean
+  line_count: number
+}
+
+/** A row of tracks.v_ppmp_totals: one per plan. */
+export interface PpmpTotals {
+  ppmp_id: string
+  aip_id: string
+  period_id: string
+  department_id: string
+  kind: 'annual' | 'supplemental'
+  fund_id: string | null
+  status: PpmpStatus
+  stage: PpmpStage | null
+  version_no: number
+  total: string | number
+  line_count: number
+  dept_pending: number
+  dept_approved: number
+  bac_pending: number
+  bac_approved: number
+  bac_returned: number
+  over_limit_count: number
+}
+
+export interface ProcurementMode {
+  id: string
+  name: string
+  active: boolean
+  sort_order: number
+}
+
+export interface BudgetEnactment {
+  id: string
+  period_id: string
+  ordinance_no: string
+  enacted_on: string
+  remarks: string | null
+  recorded_by: string | null
+  recorded_at: string
+}
+
+/** An issued plan, frozen as values. `snapshot.rows` are the lines as printed. */
+export interface PpmpVersion {
+  id: string
+  ppmp_id: string
+  version_no: number
+  stage: PpmpStage
+  issued_at: string
+  issued_by: string | null
+  snapshot: {
+    fiscal_year: number
+    department: string
+    stage: PpmpStage
+    version_no: number
+    total: string
+    rows: Record<string, unknown>[]
+  }
+}

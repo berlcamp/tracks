@@ -1,0 +1,117 @@
+// Server-side reads for the PPMP screens.
+//
+// Every query goes through the RLS-bound client. Totals, limits and remaining
+// amounts are columns of v_ppmp_totals and v_ppmp_ppa_standing and are never
+// added up here; quantities and pesos are passed on as the database sent them.
+
+import { createClient } from '@/lib/supabase/server'
+import type {
+  BudgetEnactment, Ppmp, PpmpPpaStanding, PpmpRow, PpmpStatus, PpmpTotals,
+  PpmpVersion, ProcurementMode,
+} from '@/types/tracks'
+
+export interface PpmpTotalsFilter {
+  departmentId?: string
+  kind?: 'annual' | 'supplemental'
+  fundId?: string | null
+  status?: PpmpStatus
+}
+
+/**
+ * One row per plan of a period. `fundId: null` is the annual programme and
+ * `undefined` is no filter on the fund at all, so the two are told apart.
+ */
+export async function listPpmpTotals(
+  periodId: string, opts: PpmpTotalsFilter = {},
+): Promise<PpmpTotals[]> {
+  const supabase = await createClient()
+  let query = supabase.from('v_ppmp_totals').select('*').eq('period_id', periodId)
+  if (opts.departmentId) query = query.eq('department_id', opts.departmentId)
+  if (opts.kind) query = query.eq('kind', opts.kind)
+  if (opts.fundId === null) query = query.is('fund_id', null)
+  else if (opts.fundId) query = query.eq('fund_id', opts.fundId)
+  if (opts.status) query = query.eq('status', opts.status)
+  const { data } = await query
+  return (data ?? []) as PpmpTotals[]
+}
+
+export interface PpmpDetail {
+  plan: Ppmp
+  totals: PpmpTotals | null
+  standing: PpmpPpaStanding[]
+  rows: PpmpRow[]
+  versions: Pick<PpmpVersion, 'id' | 'version_no' | 'stage' | 'issued_at'>[]
+}
+
+/** A plan with its lines, per-PPA standing and issued versions; null when RLS shows none. */
+export async function getPpmpDetail(id: string): Promise<PpmpDetail | null> {
+  const supabase = await createClient()
+  const { data: plan } = await supabase
+    .from('ppmps').select('*').eq('id', id).maybeSingle<Ppmp>()
+  if (!plan) return null
+
+  const [totals, standing, rows, versions] = await Promise.all([
+    supabase.from('v_ppmp_totals').select('*').eq('ppmp_id', id).maybeSingle<PpmpTotals>(),
+    supabase.from('v_ppmp_ppa_standing').select('*').eq('ppmp_id', id)
+      .order('ppa_sort_order'),
+    supabase.from('v_ppmp_rows').select('*').eq('ppmp_id', id).order('line_no'),
+    supabase.from('ppmp_versions').select('id, version_no, stage, issued_at')
+      .eq('ppmp_id', id).order('version_no', { ascending: false }),
+  ])
+
+  return {
+    plan,
+    totals: totals.data,
+    standing: (standing.data ?? []) as PpmpPpaStanding[],
+    rows: (rows.data ?? []) as PpmpRow[],
+    versions: (versions.data ?? []) as PpmpDetail['versions'],
+  }
+}
+
+/** One issued version, as it was printed. */
+export async function getPpmpVersion(
+  id: string, versionNo: number,
+): Promise<PpmpVersion | null> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('ppmp_versions').select('*').eq('ppmp_id', id).eq('version_no', versionNo)
+    .maybeSingle<PpmpVersion>()
+  return data
+}
+
+/** Active modes by default; the settings screen asks for every one. */
+export async function listProcurementModes(
+  opts: { includeInactive?: boolean } = {},
+): Promise<ProcurementMode[]> {
+  const supabase = await createClient()
+  let query = supabase.from('procurement_modes').select('*').order('sort_order')
+  if (!opts.includeInactive) query = query.eq('active', true)
+  const { data } = await query
+  return (data ?? []) as ProcurementMode[]
+}
+
+export async function listEnactments(periodId: string): Promise<BudgetEnactment[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('budget_enactments').select('*').eq('period_id', periodId)
+    .order('enacted_on', { ascending: false })
+  return (data ?? []) as BudgetEnactment[]
+}
+
+export interface EnactmentPlan extends PpmpTotals {
+  /** The ordinance this plan is linked to, if any. */
+  enactment_id: string | null
+}
+
+/** Every plan of the period with the ordinance it is linked to, for the linking screen. */
+export async function listEnactmentPlans(periodId: string): Promise<EnactmentPlan[]> {
+  const totals = await listPpmpTotals(periodId)
+  if (totals.length === 0) return []
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('ppmps').select('id, enactment_id').in('id', totals.map((t) => t.ppmp_id))
+  const linked = new Map(
+    ((data ?? []) as { id: string; enactment_id: string | null }[])
+      .map((p) => [p.id, p.enactment_id]))
+  return totals.map((t) => ({ ...t, enactment_id: linked.get(t.ppmp_id) ?? null }))
+}

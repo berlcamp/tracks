@@ -5,7 +5,7 @@
 // what actually says no. Keeping them in one file means the button and the
 // policy can be read side by side.
 
-import type { AipStatus, PeriodStatus, ReviewStatus, UserRole } from '@/types/tracks'
+import type { AipStatus, PeriodStatus, ProcurementType, ReviewStatus, UserRole } from '@/types/tracks'
 
 export const PLANNING_ROLES: UserRole[] = ['planning_staff', 'planning_admin']
 export const DEPARTMENT_ROLES: UserRole[] = ['dept_encoder', 'dept_head']
@@ -287,4 +287,124 @@ export function canManageDemo(
   role: UserRole | null, isSuperAdmin: boolean,
 ): boolean {
   return isSuperAdmin || role === 'planning_admin'
+}
+
+// ---------------------------------------------------------------------------
+// Project Procurement Management Plan
+// ---------------------------------------------------------------------------
+//
+// The workflow functions compare current_role_name() directly, so a super
+// administrator who holds no such role is refused on every head and BAC action
+// and these return false for them. Enactment and opening use require_role(),
+// which passes a super administrator, and so do canOpenPpmp and
+// canRecordEnactment. Line editing goes through has_role() and the office being
+// worked as: a super administrator with an office passes, one without does not.
+
+export type PpmpPlanStatus = 'draft' | 'submitted' | 'returned' | 'issued'
+
+export const PPMP_STATUS_LABELS: Record<PpmpPlanStatus, string> = {
+  draft: 'Draft',
+  submitted: 'Submitted to BAC',
+  returned: 'Returned for correction',
+  issued: 'Issued',
+}
+
+export const PPMP_TYPE_LABELS: Record<ProcurementType, string> = {
+  goods: 'Goods',
+  goods_gss: 'Goods (General Support Services)',
+  infrastructure: 'Infrastructure',
+  consulting: 'Consulting Services',
+}
+
+export interface PpmpContext {
+  role: UserRole | null
+  isSuperAdmin: boolean
+  profileId: string | null
+  /** The office being worked as. */
+  departmentId: string | null
+  plan: { status: PpmpPlanStatus; departmentId: string }
+  aipStatus: AipStatus
+  periodStatus: PeriodStatus
+}
+
+/** What the line guard needs from one line of v_ppmp_rows. */
+export interface PpmpLineLock {
+  dept_status: ReviewStatus
+  bac_status: ReviewStatus
+  created_by: string | null
+}
+
+const periodOpen = (ctx: PpmpContext) => ctx.periodStatus !== 'closed'
+const inOffice = (ctx: PpmpContext) =>
+  ctx.departmentId !== null && ctx.departmentId === ctx.plan.departmentId
+/** Compared directly, as the workflow functions do: no super administrator pass. */
+const isHead = (ctx: PpmpContext) => ctx.role === 'dept_head' && inOffice(ctx)
+
+/** Mirrors tracks.can_edit_ppmp_item(). */
+export function canEditPpmpItem(ctx: PpmpContext, row: PpmpLineLock): boolean {
+  if (!periodOpen(ctx) || ctx.aipStatus !== 'accepted') return false
+  if (!(ctx.isSuperAdmin || (ctx.role !== null && DEPARTMENT_ROLES.includes(ctx.role)))) return false
+  if (!inOffice(ctx)) return false
+  const owns = ctx.isSuperAdmin || ctx.role === 'dept_head'
+    || row.created_by === null || row.created_by === ctx.profileId
+  if (!owns || row.dept_status === 'approved') return false
+  return ctx.plan.status === 'draft'
+    || (ctx.plan.status === 'returned' && row.bac_status === 'returned')
+}
+
+/** Mirrors tracks.can_modify_ppmp_structure(): adding, or removing a line. */
+export function canAddPpmpItem(ctx: PpmpContext): boolean {
+  return periodOpen(ctx) && ctx.aipStatus === 'accepted' && inOffice(ctx) &&
+    (ctx.isSuperAdmin || (ctx.role !== null && DEPARTMENT_ROLES.includes(ctx.role))) &&
+    ctx.plan.status === 'draft'
+}
+
+/** Mirrors tracks.review_ppmp_item(): the stage follows from the plan's status. */
+export function canReviewPpmpItem(ctx: PpmpContext, row: PpmpLineLock): boolean {
+  if (!periodOpen(ctx)) return false
+  switch (ctx.plan.status) {
+    case 'draft': return isHead(ctx)
+    case 'returned': return isHead(ctx) && row.bac_status === 'returned'
+    case 'submitted': return ctx.role === 'bac_secretariat'
+    default: return false
+  }
+}
+
+/** Mirrors tracks.withdraw_ppmp_item_approval(). */
+export function canWithdrawPpmpApproval(ctx: PpmpContext, row: PpmpLineLock): boolean {
+  if (!isHead(ctx) || !periodOpen(ctx) || row.dept_status !== 'approved') return false
+  return ctx.plan.status === 'draft'
+    || (ctx.plan.status === 'returned' && row.bac_status === 'returned')
+}
+
+/** Mirrors tracks.submit_ppmp(). Whether every line is read is the database's to say. */
+export function canSubmitPpmp(ctx: PpmpContext): boolean {
+  return isHead(ctx) && periodOpen(ctx) && ctx.aipStatus === 'accepted' &&
+    (ctx.plan.status === 'draft' || ctx.plan.status === 'returned')
+}
+
+/** Mirrors tracks.recall_ppmp(). */
+export function canRecallPpmp(ctx: PpmpContext): boolean {
+  return isHead(ctx) && periodOpen(ctx) &&
+    (ctx.plan.status === 'submitted' || ctx.plan.status === 'returned')
+}
+
+/** Mirrors tracks.start_ppmp_update(). */
+export function canStartPpmpUpdate(ctx: PpmpContext): boolean {
+  return isHead(ctx) && periodOpen(ctx) && ctx.plan.status === 'issued'
+}
+
+/** Mirrors tracks.return_ppmp() and issue_ppmp(): the BAC acts on a submitted plan. */
+export function canBacAct(ctx: PpmpContext): boolean {
+  return ctx.role === 'bac_secretariat' && periodOpen(ctx) && ctx.plan.status === 'submitted'
+}
+
+/** Mirrors open_ppmp() and open_ppmps_for_period(): require_role passes a super administrator. */
+export function canOpenPpmp(role: UserRole | null, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || role === 'planning_admin'
+}
+
+/** Mirrors the enactment functions: require_role(['budget', 'planning_admin']). */
+export function canRecordEnactment(role: UserRole | null, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || role === 'budget' || role === 'planning_admin'
 }
