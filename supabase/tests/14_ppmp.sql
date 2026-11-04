@@ -977,6 +977,998 @@ select tracks_test.ok(
   'P4j. With demo mode off, all three views return 0 rows for the demo period');
 select tracks_test.logout();
 
+-- ---------------------------------------------------------------------------
+-- P5. Two readings, then it is issued.
+--   period 2041 (approved). Every document is the CMO's and accepted, except
+--   the last, which is the CHO's. Numbered by the last digit of its AIP id:
+--     1  annual: PPA P (REF-P, limit 150000), PPA Q (REF-Q, limit 30000)
+--     2-6  supplementals, one PPA each (limit 100000), each a fresh plan
+--     7  CHO annual, one PPA
+
+\set P41     '''60000000-0000-0000-0000-000000000041'''
+\set AIP41_1 '''70000000-0000-0000-0000-000000000411'''
+\set PPA_P   '''80000000-0000-0000-0000-0000000041a1'''
+\set PPA_Q   '''80000000-0000-0000-0000-0000000041b1'''
+\set L1  '''e0000000-0000-0000-0000-000000000411'''
+\set L2  '''e0000000-0000-0000-0000-000000000412'''
+\set L3  '''e0000000-0000-0000-0000-000000000413'''
+\set L4  '''e0000000-0000-0000-0000-000000000414'''
+\set L5  '''e0000000-0000-0000-0000-000000000415'''
+\set L31 '''e0000000-0000-0000-0000-000000000431'''
+\set L41 '''e0000000-0000-0000-0000-000000000441'''
+\set L51 '''e0000000-0000-0000-0000-000000000451'''
+\set L52 '''e0000000-0000-0000-0000-000000000452'''
+\set L61 '''e0000000-0000-0000-0000-000000000461'''
+\set L62 '''e0000000-0000-0000-0000-000000000462'''
+\set L71 '''e0000000-0000-0000-0000-000000000471'''
+\set SUPER_ADMIN '''99999999-0000-0000-0000-000000000009'''
+
+insert into tracks.aip_periods (id, year, title, status)
+values (:P41, 2041, 'CY 2041 Annual Investment Program', 'approved');
+insert into tracks.aips (id, period_id, department_id, kind, status) values
+  (:AIP41_1, :P41, :CMO, 'annual', 'accepted'),
+  ('70000000-0000-0000-0000-000000000417', :P41, :CHO, 'annual', 'accepted');
+insert into tracks.aips (id, period_id, department_id, kind, supplemental_no, status)
+select ('70000000-0000-0000-0000-00000000041' || n)::uuid, :P41, :CMO, 'supplemental', n - 1, 'accepted'
+  from generate_series(2, 6) n;
+
+insert into tracks.ppas (id, aip_id, department_id, row_kind, ref_code, description, sort_order,
+                         amount_ps, amount_mooe, amount_fe, amount_co) values
+  (:PPA_P, :AIP41_1, :CMO, 'ppa', 'REF-P', 'PPA P', 1, 0, 100000, 0, 50000),
+  (:PPA_Q, :AIP41_1, :CMO, 'ppa', 'REF-Q', 'PPA Q', 2, 0, 30000, 0, 0);
+insert into tracks.ppas (id, aip_id, department_id, row_kind, description, sort_order, amount_mooe)
+select ('80000000-0000-0000-0000-0000000041c' || n)::uuid,
+       ('70000000-0000-0000-0000-00000000041' || n)::uuid,
+       :CMO::uuid, 'ppa', 'PPA ' || n, 1, 100000
+  from generate_series(2, 6) n;
+insert into tracks.ppas (id, aip_id, department_id, row_kind, description, sort_order, amount_mooe)
+values ('80000000-0000-0000-0000-0000000041c7', '70000000-0000-0000-0000-000000000417', :CHO,
+        'ppa', 'PPA 7', 1, 100000);
+insert into tracks.ppa_reviews (ppa_id, stage, decision)
+select p.id, 'planning', 'approved' from tracks.ppas p join tracks.aips a on a.id = p.aip_id
+ where a.period_id = :P41 and p.row_kind = 'ppa';
+
+insert into tracks.procurement_modes (id, name, sort_order)
+values ('f0000000-0000-0000-0000-000000000041', 'P5 Mode', 99);
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.open_ppmps_for_period(:P41::uuid, 'annual');
+select tracks.open_ppmps_for_period(:P41::uuid, 'supplemental');
+select tracks_test.logout();
+
+-- A plan by the last digit of its AIP's id.
+create or replace function tracks_test.p41(p_n int)
+returns uuid language sql stable as $$
+  select id from tracks.ppmps
+   where aip_id = ('70000000-0000-0000-0000-00000000041' || p_n)::uuid;
+$$;
+grant execute on function tracks_test.p41(int) to authenticated;
+
+-- A line that passes submission as it stands.
+create or replace function tracks_test.add_full_line(p_id uuid, p_ppa uuid, p_cost numeric default 1000)
+returns void language plpgsql as $$
+declare v_count int;
+begin
+  insert into tracks.ppmp_items (id, ppmp_id, aip_id, ppa_id, department_id, description,
+                                 procurement_type, quantity, unit, unit_cost, sort_order, created_by,
+                                 mode_id, pre_procurement_conference,
+                                 procurement_start, procurement_end, delivery_start,
+                                 source_of_funds, market_scoping_attached)
+  select p_id, m.id, p.aip_id, p.id, p.department_id, 'Full line', 'goods', 1, 'unit', p_cost, 50,
+         tracks.current_profile_id(),
+         'f0000000-0000-0000-0000-000000000041', true,
+         '2041-02-01', '2041-03-01', '2041-04-01', 'General Fund', true
+    from tracks.ppas p join tracks.ppmps m on m.aip_id = p.aip_id
+   where p.id = p_ppa;
+  get diagnostics v_count = row_count;
+  if v_count = 0 then
+    raise exception 'No plan found for PPA %.', p_ppa using errcode = 'P0002';
+  end if;
+end $$;
+grant execute on function tracks_test.add_full_line(uuid, uuid, numeric) to authenticated;
+
+-- `throws` accepts any error at all. This names the refusal the test is about.
+create or replace function tracks_test.raises(
+  p_sql text, p_state text, p_contains text, p_description text)
+returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+    insert into tracks_test.results (description, passed, detail)
+    values (p_description, false, 'expected an exception, none raised');
+  exception when others then
+    if sqlstate = p_state and (p_contains is null or position(p_contains in sqlerrm) > 0) then
+      insert into tracks_test.results (description, passed) values (p_description, true);
+    else
+      insert into tracks_test.results (description, passed, detail)
+      values (p_description, false,
+              format('expected %s containing %L, got %s: %s', p_state, p_contains, sqlstate, sqlerrm));
+    end if;
+  end;
+end $$;
+grant execute on function tracks_test.raises(text, text, text, text) to authenticated;
+
+-- Makes one change to a plan that would otherwise pass, tries to submit it as
+-- its head, and leaves nothing behind either way. Called logged out, so the
+-- change is not itself stopped by the freeze on an approved line.
+create or replace function tracks_test.submit_refused_when(
+  p_plan uuid, p_change text, p_contains text, p_description text)
+returns void language plpgsql as $$
+declare
+  v_state text;
+  v_error text;
+begin
+  begin
+    execute p_change;
+    perform tracks_test.login('33333333-3333-3333-3333-333333333333'::uuid);
+    perform tracks.submit_ppmp(p_plan);
+    raise exception 'submitted' using errcode = 'TT001';
+  exception when others then
+    v_state := sqlstate;
+    v_error := sqlerrm;
+  end;
+  if v_state = '23514' and position(p_contains in v_error) > 0 then
+    insert into tracks_test.results (description, passed) values (p_description, true);
+  else
+    insert into tracks_test.results (description, passed, detail)
+    values (p_description, false,
+            format('expected 23514 containing %L, got %s: %s', p_contains, v_state, v_error));
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- P5a. The head reads a line, and it freezes.
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:L1::uuid, :PPA_P::uuid);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  'P5a. An encoder cannot review a line');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  (tracks.review_ppmp_item(:L1::uuid, 'approved')).stage, 'department',
+  'P5a. The head approves, and the stage follows from the plan being a draft');
+select tracks_test.eq(
+  (select dept_status from tracks.v_ppmp_item_status where item_id = :L1), 'approved',
+  'P5a. ... which is what the line now reads');
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set remarks = 'x'
+     where id = 'e0000000-0000-0000-0000-000000000411'$$), 0,
+  'P5a. An approved line is frozen to the head');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set remarks = 'x'
+     where id = 'e0000000-0000-0000-0000-000000000411'$$), 0,
+  'P5a. ... and to its encoder');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select count(*) = 1 and bool_and(entity_type = 'ppmp_item') from tracks.audit_logs
+    where action = 'PPMP_ITEM_APPROVED' and entity_id = :L1),
+  'P5a. The approval is audited');
+
+-- ---------------------------------------------------------------------------
+-- P5b. Returning needs a reason; approving does not.
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:L2::uuid, :PPA_P::uuid);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000412', 'returned')$$,
+  '23514', 'correct', 'P5b. Returned with no remarks is refused');
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000412', 'returned', '   ')$$,
+  '23514', 'correct', 'P5b. ... and blank remarks are no remarks');
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000412', 'withdrawn', 'by the back door')$$,
+  '22023', null, 'P5b. withdrawn is not a decision this function records');
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000412', null)$$,
+  '22023', null, 'P5b. ... and neither is no decision at all');
+select tracks.review_ppmp_item(:L2::uuid, 'returned', 'Name the model');
+select tracks_test.eq(
+  (select dept_status from tracks.v_ppmp_item_status where item_id = :L2), 'returned',
+  'P5b. A head may return a line, and it reads returned at the department stage');
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set size_spec = 'Model 7'
+     where id = 'e0000000-0000-0000-0000-000000000412'$$), 1,
+  'P5b. ... and stays editable');
+select tracks.review_ppmp_item(:L2::uuid, 'approved');
+select tracks_test.ok(
+  (select dept_status = 'approved' and dept_remarks is null
+     from tracks.v_ppmp_item_status where item_id = :L2),
+  'P5b. Approved with no remarks succeeds');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*) from tracks.audit_logs where action = 'PPMP_ITEM_RETURNED' and entity_id = :L2),
+  1::bigint, 'P5b. The return is audited');
+
+-- ---------------------------------------------------------------------------
+-- P5c. Withdrawing
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.refused(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000412', 'Mine to change')$$,
+  'P5c. An encoder cannot withdraw an approval');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000412', ' ')$$,
+  '23514', 'reason', 'P5c. Withdrawing needs a reason');
+select tracks.withdraw_ppmp_item_approval(:L2::uuid, 'Quantity is wrong');
+select tracks_test.ok(
+  (select dept_status = 'pending' and bac_status = 'pending'
+     from tracks.v_ppmp_item_status where item_id = :L2),
+  'P5c. Withdrawn, the line reads pending at both stages');
+select tracks_test.eq(
+  (select array_agg(stage order by stage) from tracks.ppmp_item_reviews
+    where item_id = :L2 and decision = 'withdrawn' and remarks = 'Quantity is wrong'),
+  array['bac', 'department'], 'P5c. In a draft the log takes an entry at both stages');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set size_spec = 'Model 8'
+     where id = 'e0000000-0000-0000-0000-000000000412'$$), 1,
+  'P5c. ... and its encoder can edit it again');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000412', 'Again')$$,
+  '23514', 'no approval', 'P5c. A line with no approval standing has nothing to withdraw');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*) from tracks.audit_logs where action = 'PPMP_ITEM_WITHDRAWN' and entity_id = :L2),
+  1::bigint, 'P5c. The withdrawal is audited');
+
+-- ---------------------------------------------------------------------------
+-- P5d. What submitting asks first
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(2)),
+  '23514', 'no lines', 'P5d. A plan with no lines cannot be submitted');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.refused(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  'P5d. An encoder cannot submit');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', '1 ', 'P5d. A line the head has not approved stops it, and the message counts them');
+
+-- ---------------------------------------------------------------------------
+-- P5e. The limit, and the PPA beneath the line
+
+select tracks.review_ppmp_item(:L2::uuid, 'approved');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:L3::uuid, :PPA_Q::uuid, 40000);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L3::uuid, 'approved');
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'REF-Q', 'P5e. 40000 against a limit of 30000 is refused, naming the PPA');
+select tracks.withdraw_ppmp_item_approval(:L3::uuid, 'Over the limit');
+update tracks.ppmp_items set unit_cost = 20000 where id = :L3;
+select tracks.review_ppmp_item(:L3::uuid, 'approved');
+select tracks_test.logout();
+insert into tracks.ppa_reviews (ppa_id, stage, decision, remarks)
+values (:PPA_Q, 'planning', 'returned', 'Read again');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'REF-Q', 'P5e. A line under a PPA City Planning has not approved is refused, naming it');
+select tracks_test.logout();
+insert into tracks.ppa_reviews (ppa_id, stage, decision) values (:PPA_Q, 'planning', 'approved');
+
+-- ---------------------------------------------------------------------------
+-- P5f. A complete line, on the two kinds of line
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_line(:L4::uuid, :PPA_Q::uuid);
+select tracks_test.add_full_line(:L5::uuid, :PPA_P::uuid);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L5::uuid, 'approved');
+select tracks.review_ppmp_item(:L4::uuid, 'approved');
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'incomplete', 'P5f. A procurement line with nothing filled in is refused');
+
+select tracks.withdraw_ppmp_item_approval(:L4::uuid, 'Filling it in');
+update tracks.ppmp_items set delivery_start = '2041-05-01', source_of_funds = 'General Fund'
+ where id = :L4;
+select tracks.review_ppmp_item(:L4::uuid, 'approved');
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'incomplete', 'P5f. ... and with delivery and funds, still, while it has no tender details');
+
+select tracks.withdraw_ppmp_item_approval(:L4::uuid, 'By administration after all');
+update tracks.ppmp_items set by_administration = true where id = :L4;
+select tracks.review_ppmp_item(:L4::uuid, 'approved');
+select tracks_test.ok(
+  (select by_administration and mode_id is null and pre_procurement_conference is null
+          and procurement_start is null and procurement_end is null
+          and not market_scoping_attached
+     from tracks.ppmp_items where id = :L4),
+  'P5f. The same line by administration has no mode, conference, dates or market scoping');
+select tracks_test.logout();
+
+-- The plan passes as it stands, as P5g goes on to show, so each of these can
+-- only be stopped by the one thing it changes.
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set mode_id = null where id = 'e0000000-0000-0000-0000-000000000411'$$,
+  'incomplete', 'P5f. A procurement line needs a mode');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set pre_procurement_conference = null where id = 'e0000000-0000-0000-0000-000000000411'$$,
+  'incomplete', 'P5f. ... a conference answer');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set procurement_start = null where id = 'e0000000-0000-0000-0000-000000000411'$$,
+  'incomplete', 'P5f. ... a procurement start');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set procurement_end = null where id = 'e0000000-0000-0000-0000-000000000411'$$,
+  'incomplete', 'P5f. ... a procurement end');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set market_scoping_attached = false where id = 'e0000000-0000-0000-0000-000000000411'$$,
+  'incomplete', 'P5f. ... and the market scoping tick');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set delivery_start = null where id = 'e0000000-0000-0000-0000-000000000414'$$,
+  'incomplete', 'P5f. Every line needs a delivery start, by administration included');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set source_of_funds = '  ' where id = 'e0000000-0000-0000-0000-000000000414'$$,
+  'incomplete', 'P5f. ... a source of funds that is not blank');
+select tracks_test.submit_refused_when(tracks_test.p41(1),
+  $$update tracks.ppmp_items set unit_cost = 0 where id = 'e0000000-0000-0000-0000-000000000414'$$,
+  'incomplete', 'P5f. ... and an amount that is not zero');
+
+-- ---------------------------------------------------------------------------
+-- P5g. Submitted, and stamped
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  (tracks.submit_ppmp(tracks_test.p41(1))).status, 'submitted',
+  'P5f. By administration, the line passes');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select stage = 'indicative' and version_no = 1
+          and submitted_by = 'a0000000-0000-0000-0000-000000000003' and submitted_at is not null
+     from tracks.ppmps where id = tracks_test.p41(1)),
+  'P5g. With no enactment it is stamped indicative, and version_no stays 1');
+select tracks_test.ok(
+  (select count(*) = 1 and bool_and(entity_type = 'ppmp') from tracks.audit_logs
+    where action = 'PPMP_SUBMITTED' and entity_id = tracks_test.p41(1)),
+  'P5g. The submission is audited');
+
+-- ---------------------------------------------------------------------------
+-- P5h. Submitted, the office has nothing it can do but recall
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set remarks = 'x'
+     where id = 'e0000000-0000-0000-0000-000000000413'$$), 0,
+  'P5h. The head cannot edit a line while the plan is submitted');
+select tracks_test.raises(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000413', 'Too late')$$,
+  '23514', null, 'P5h. ... or withdraw an approval');
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000413', 'approved')$$,
+  'P5h. ... or review: the stage is now the BAC''s');
+
+-- ---------------------------------------------------------------------------
+-- P5i. The BAC reads the whole plan, then sends it back
+
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000412', 'returned')$$,
+  '23514', 'correct', 'P5i. The BAC needs remarks to return a line too');
+select tracks_test.eq(
+  (tracks.review_ppmp_item(:L1::uuid, 'approved')).stage, 'bac',
+  'P5i. The BAC reads at its own stage');
+select tracks.review_ppmp_item(:L4::uuid, 'approved');
+select tracks.review_ppmp_item(:L2::uuid, 'returned', 'Name the brand-neutral model');
+select tracks.review_ppmp_item(:L3::uuid, 'returned', 'Split by quarter');
+select tracks.review_ppmp_item(:L5::uuid, 'returned', 'Not procurement at all');
+select tracks_test.eq(
+  (select status from tracks.ppmps where id = tracks_test.p41(1)), 'submitted',
+  'P5i. Marking lines returned leaves the plan submitted, so the BAC can keep reading');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.refused(
+  format('select tracks.return_ppmp(%L)', tracks_test.p41(1)),
+  'P5i. A head cannot send a plan back');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.eq(
+  (tracks.return_ppmp(tracks_test.p41(1))).status, 'returned',
+  'P5i. return_ppmp moves it to returned');
+select tracks_test.ok(
+  (select bool_and(dept_status = 'pending' and bac_status = 'returned')
+     from tracks.v_ppmp_item_status where item_id in (:L2, :L3)),
+  'P5i. Both returned lines are pending for the department and stand returned for the BAC');
+select tracks_test.eq(
+  (select remarks from tracks.ppmp_item_reviews
+    where item_id = :L2 and stage = 'department' order by reviewed_at desc, id desc limit 1),
+  'Name the brand-neutral model', 'P5i. The department''s entry carries what the BAC said');
+select tracks_test.ok(
+  (select dept_status = 'approved' and bac_status = 'approved'
+     from tracks.v_ppmp_item_status where item_id = :L1),
+  'P5i. A line the BAC approved keeps both approvals');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set size_spec = 'Corrected'
+     where id in ('e0000000-0000-0000-0000-000000000412', 'e0000000-0000-0000-0000-000000000413')$$), 2,
+  'P5i. Both returned lines are editable');
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set size_spec = 'Corrected'
+     where id = 'e0000000-0000-0000-0000-000000000411'$$), 0,
+  'P5i. ... and the BAC-approved third is not');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'returned', 'On second thoughts')$$,
+  '23514', null, 'P5i. In returned, the head reads only what the BAC returned');
+select tracks_test.raises(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000411', 'On second thoughts')$$,
+  '23514', null, 'P5i. ... and cannot withdraw an approval on anything else');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000412', 'approved')$$,
+  'P5i. Sent back, the plan is out of the BAC''s hands');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*) from tracks.audit_logs where action = 'PPMP_RETURNED' and entity_id = tracks_test.p41(1)),
+  1::bigint, 'P5i. Sending it back is audited');
+
+-- ---------------------------------------------------------------------------
+-- P5j. Returned: nothing added, and a returned line may go
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.refused(
+  $$select tracks_test.add_full_line('e0000000-0000-0000-0000-00000000041f', '80000000-0000-0000-0000-0000000041a1')$$,
+  'P5j. A returned plan takes no new line');
+select tracks_test.eq(
+  tracks_test.affected($$delete from tracks.ppmp_items where id = 'e0000000-0000-0000-0000-000000000415'$$), 1,
+  'P5j. A line the BAC returned may be deleted');
+
+-- ---------------------------------------------------------------------------
+-- P5k. Every line deleted
+
+select tracks_test.add_full_line(:L31::uuid, '80000000-0000-0000-0000-0000000041c3'::uuid);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L31::uuid, 'approved');
+select tracks.submit_ppmp(tracks_test.p41(3));
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:L31::uuid, 'returned', 'Not needed');
+select tracks.return_ppmp(tracks_test.p41(3));
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+delete from tracks.ppmp_items where id = :L31;
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(3)),
+  '23514', 'no lines', 'P5k. With every line deleted from a returned plan, submit says no lines');
+
+-- ---------------------------------------------------------------------------
+-- P5l. The second reading is only of what moved
+
+select tracks.review_ppmp_item(:L2::uuid, 'approved');
+select tracks.review_ppmp_item(:L3::uuid, 'approved');
+select tracks_test.eq(
+  (tracks.submit_ppmp(tracks_test.p41(1))).version_no, 1,
+  'P5l. Resubmitting does not change the number');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.ok(
+  (select bac_returned = 2 and bac_approved = 2 and bac_pending = 0 and line_count = 4
+     from tracks.v_ppmp_totals where ppmp_id = tracks_test.p41(1)),
+  'P5l. The two corrected lines stand as returned and the two others as approved');
+select tracks.review_ppmp_item(:L2::uuid, 'approved');
+select tracks.review_ppmp_item(:L3::uuid, 'approved');
+select tracks_test.ok(
+  (select bac_approved = 4 and bac_returned = 0 and bac_pending = 0
+     from tracks.v_ppmp_totals where ppmp_id = tracks_test.p41(1)),
+  'P5l. The BAC approves the two, and all four stand approved');
+select tracks_test.eq(
+  (select count(*) from tracks.ppmp_item_reviews where item_id = :L1 and stage = 'bac'),
+  1::bigint, 'P5l. The third kept its approval and was not read again');
+
+-- ---------------------------------------------------------------------------
+-- P5m, P5n. What the BAC cannot do yet
+
+select tracks_test.raises(
+  format('select tracks.return_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'returned', 'P5m. With no line returned, there is nothing to send back');
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:L41::uuid, '80000000-0000-0000-0000-0000000041c4'::uuid);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L41::uuid, 'approved');
+select tracks.submit_ppmp(tracks_test.p41(4));
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(4)),
+  '23514', '1 ', 'P5n. A line unread stops the issue, and the message counts them');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.refused(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(1)),
+  'P5n. A head cannot issue');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*) from tracks.ppmp_versions where ppmp_id in (tracks_test.p41(1), tracks_test.p41(4))),
+  0::bigint, 'P5n. ... and neither refusal wrote a version');
+
+-- ---------------------------------------------------------------------------
+-- P5o. The limit moved after the lines were read
+
+update tracks.ppas set amount_mooe = 15000 where id = :PPA_Q;
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'REF-Q', 'P5o. Issuing re-checks the limit, and names the PPA now over it');
+select tracks_test.eq(
+  (tracks.review_ppmp_item(:L3::uuid, 'returned', 'Reduce to the new limit')).decision, 'returned',
+  'P5o. The BAC can return a line it had already approved');
+select tracks_test.eq(
+  (select bac_status from tracks.v_ppmp_item_status where item_id = :L3), 'returned',
+  'P5o. ... and the later decision replaces the earlier one');
+select tracks_test.eq(
+  (tracks.return_ppmp(tracks_test.p41(1))).status, 'returned',
+  'P5o. ... and send the plan back');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+update tracks.ppmp_items set unit_cost = 10000 where id = :L3;
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L3::uuid, 'approved');
+select tracks.submit_ppmp(tracks_test.p41(1));
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:L3::uuid, 'approved');
+select tracks_test.logout();
+insert into tracks.ppa_reviews (ppa_id, stage, decision, remarks)
+values (:PPA_P, 'planning', 'returned', 'Read again');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'REF-P', 'P5o. Issuing re-checks that City Planning still stands behind each PPA');
+select tracks_test.logout();
+insert into tracks.ppa_reviews (ppa_id, stage, decision) values (:PPA_P, 'planning', 'approved');
+
+-- ---------------------------------------------------------------------------
+-- P5p. Issued
+
+select tracks_test.login(:BAC::uuid);
+select tracks_test.eq(
+  (tracks.issue_ppmp(tracks_test.p41(1))).status, 'issued', 'P5p. The BAC issues the plan');
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(1)),
+  '23514', null, 'P5p. ... once');
+select tracks_test.ok(
+  (select stage = 'indicative' and issued_by = 'a0000000-0000-0000-0000-0000000000b1'
+          and issued_at is not null
+     from tracks.ppmp_versions where ppmp_id = tracks_test.p41(1) and version_no = 1),
+  'P5p. A version is written, with its stage and who issued it');
+select tracks_test.ok(
+  (select issued_by = 'a0000000-0000-0000-0000-0000000000b1' and issued_at is not null
+     from tracks.ppmps where id = tracks_test.p41(1)),
+  'P5p. ... and the plan says so too');
+select tracks_test.eq(
+  (select v.snapshot ->> 'total' from tracks.ppmp_versions v
+    where v.ppmp_id = tracks_test.p41(1)),
+  (select t.total::text from tracks.v_ppmp_totals t where t.ppmp_id = tracks_test.p41(1)),
+  'P5p. The snapshot total equals v_ppmp_totals.total');
+select tracks_test.eq(
+  (select v.snapshot ->> 'total' from tracks.ppmp_versions v
+    where v.ppmp_id = tracks_test.p41(1)),
+  '12100.00', 'P5p. ... which is what the four lines come to, to the centavo');
+select tracks_test.ok(
+  (select jsonb_typeof(snapshot -> 'total') = 'string'
+          and (snapshot ->> 'fiscal_year')::int = 2041
+          and snapshot ->> 'department' = 'City Mayor''s Office (CMO)'
+          and snapshot ->> 'stage' = 'indicative'
+          and (snapshot ->> 'version_no')::int = 1
+          and jsonb_array_length(snapshot -> 'rows') = 4
+     from tracks.ppmp_versions where ppmp_id = tracks_test.p41(1)),
+  'P5p. The snapshot carries the year, the office, the stage, the number and four rows');
+select tracks_test.ok(
+  (select bool_and(jsonb_typeof(r -> 'amount') = 'string')
+          and array_agg((r ->> 'line_no')::int order by ord) = array[1, 2, 3, 4]
+     from tracks.ppmp_versions v, jsonb_array_elements(v.snapshot -> 'rows') with ordinality as e(r, ord)
+    where v.ppmp_id = tracks_test.p41(1)),
+  'P5p. Each row''s amount is a string, and the rows are in line order');
+select tracks_test.eq(
+  (select r ->> 'amount' from tracks.ppmp_versions v, jsonb_array_elements(v.snapshot -> 'rows') r
+    where v.ppmp_id = tracks_test.p41(1) and r ->> 'id' = :L1),
+  '1000.00', 'P5p. A row keeps its amount with both decimal places');
+select tracks_test.ok(
+  (select r ->> 'ppa_ref_code' = 'REF-P' and r ->> 'ppa_description' = 'PPA P'
+          and r ->> 'description' = 'Full line' and r ->> 'mode_name' = 'P5 Mode'
+          and r ->> 'source_of_funds' = 'General Fund' and r ->> 'procurement_start' = '2041-02-01'
+          and (r ->> 'market_scoping_attached')::boolean
+          and (r ->> 'pre_procurement_conference')::boolean
+          and r ? 'lot_label' and r ? 'quantity' and r ? 'unit' and r ? 'size_spec'
+          and r ? 'procurement_type' and r ? 'by_administration' and r ? 'procurement_end'
+          and r ? 'delivery_start' and r ? 'delivery_end' and r ? 'supporting_documents'
+          and r ? 'remarks'
+     from tracks.ppmp_versions v, jsonb_array_elements(v.snapshot -> 'rows') r
+    where v.ppmp_id = tracks_test.p41(1) and r ->> 'id' = :L1),
+  'P5p. A row carries the printed fields and the PPA it stands under');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.refused(
+  format($$update tracks.ppmp_versions set snapshot = '{}' where ppmp_id = %L$$, tracks_test.p41(1)),
+  'P5p. The planning administrator cannot update an issued version');
+select tracks_test.refused(
+  format('delete from tracks.ppmp_versions where ppmp_id = %L', tracks_test.p41(1)),
+  'P5p. ... or delete one');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*) from tracks.audit_logs where action = 'PPMP_ISSUED' and entity_id = tracks_test.p41(1)),
+  1::bigint, 'P5p. The issue is audited');
+
+-- ---------------------------------------------------------------------------
+-- P5q. The snapshot holds the name, not a pointer to it
+
+select md5(snapshot::text) as "SNAP_V1" from tracks.ppmp_versions
+ where ppmp_id = tracks_test.p41(1) and version_no = 1 \gset
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+update tracks.procurement_modes set name = 'P5 Mode Renamed'
+ where id = 'f0000000-0000-0000-0000-000000000041';
+select tracks_test.ok(
+  (select bool_and(r ->> 'mode_name' = 'P5 Mode')
+     from tracks.ppmp_versions v, jsonb_array_elements(v.snapshot -> 'rows') r
+    where v.ppmp_id = tracks_test.p41(1) and r ->> 'id' in (:L1, :L2, :L3)),
+  'P5q. A renamed mode leaves the snapshot on the old name');
+update tracks.procurement_modes set active = false
+ where id = 'f0000000-0000-0000-0000-000000000041';
+select tracks_test.eq(
+  (select mode_name from tracks.v_ppmp_rows where id = :L1), 'P5 Mode Renamed',
+  'P5q. A deactivated mode still reads on v_ppmp_rows');
+
+-- ---------------------------------------------------------------------------
+-- P5r. Starting an update
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set remarks = 'x'
+     where id = 'e0000000-0000-0000-0000-000000000413'$$), 0,
+  'P5r. The head cannot edit a line while the plan is issued');
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000413', 'approved')$$,
+  '23514', null, 'P5r. ... and nobody reviews an issued plan');
+select tracks_test.raises(
+  format('select tracks.start_ppmp_update(%L, %L)', tracks_test.p41(1), ' '),
+  '23514', 'reason', 'P5r. An update needs a reason');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.refused(
+  format('select tracks.start_ppmp_update(%L, %L)', tracks_test.p41(1), 'Mine'),
+  'P5r. An encoder cannot start one');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.start_ppmp_update(tracks_test.p41(1), 'The enacted budget moved');
+select tracks_test.ok(
+  (select version_no = 2 and stage is null and status = 'draft'
+     from tracks.ppmps where id = tracks_test.p41(1)),
+  'P5r. start_ppmp_update takes it to version 2, stage null, draft');
+select tracks_test.ok(
+  (select dept_status = 'approved' and bac_status = 'approved'
+     from tracks.v_ppmp_item_status where item_id = :L2),
+  'P5r. An untouched line stays approved at both stages');
+select tracks_test.raises(
+  format('select tracks.start_ppmp_update(%L, %L)', tracks_test.p41(1), 'Again'),
+  '23514', null, 'P5r. A draft has no update to start');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select note from tracks.audit_logs where action = 'PPMP_UPDATE_STARTED' and entity_id = tracks_test.p41(1)),
+  'The enacted budget moved', 'P5r. The reason goes to the audit log');
+
+-- ---------------------------------------------------------------------------
+-- P5s. Column 12 on what changed, and the BAC reads only that
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.withdraw_ppmp_item_approval(:L1::uuid, 'Price moved');
+update tracks.ppmp_items set unit_cost = 500, remarks = '   ' where id = :L1;
+select tracks.review_ppmp_item(:L1::uuid, 'approved');
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'basis', 'P5s. A line changed in version 2 with blank remarks is refused');
+select tracks.withdraw_ppmp_item_approval(:L1::uuid, 'Giving the basis');
+update tracks.ppmp_items set remarks = 'Price moved in the canvass' where id = :L1;
+select tracks.review_ppmp_item(:L1::uuid, 'approved');
+select tracks_test.logout();
+-- An ordinance linked before submission makes this version a Final.
+insert into tracks.budget_enactments (id, period_id, ordinance_no, enacted_on)
+values ('c0000000-0000-0000-0000-000000000411', :P41, 'AO-2041-1', '2041-01-10');
+update tracks.ppmps set enactment_id = 'c0000000-0000-0000-0000-000000000411'
+ where id = tracks_test.p41(1);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  (tracks.submit_ppmp(tracks_test.p41(1))).stage, 'final',
+  'P5s. With remarks it passes, though untouched lines have none, and a linked ordinance makes it Final');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.ok(
+  (select bac_pending = 1 and bac_approved = 3 and bac_returned = 0
+     from tracks.v_ppmp_totals where ppmp_id = tracks_test.p41(1)),
+  'P5s. The BAC has one line to read');
+select tracks_test.eq(
+  (select bac_status from tracks.v_ppmp_item_status where item_id = :L1), 'pending',
+  'P5s. ... and it is that line');
+
+-- ---------------------------------------------------------------------------
+-- P5t. Recalling
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.recall_ppmp(%L, %L)', tracks_test.p41(1), ' '),
+  '23514', 'reason', 'P5t. A recall needs a reason');
+select tracks_test.raises(
+  format('select tracks.recall_ppmp(%L, null)', tracks_test.p41(1)),
+  '23514', 'reason', 'P5t. ... and none at all is none');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.refused(
+  format('select tracks.recall_ppmp(%L, %L)', tracks_test.p41(1), 'Mine'),
+  'P5t. An encoder cannot recall');
+select tracks_test.logout();
+select count(*) as "REVIEWS_BEFORE" from tracks.ppmp_item_reviews r
+  join tracks.ppmp_items i on i.id = r.item_id where i.ppmp_id = tracks_test.p41(1) \gset
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  (tracks.recall_ppmp(tracks_test.p41(1), 'Sent in error')).status, 'draft',
+  'P5t. With a reason it returns to draft');
+select tracks_test.raises(
+  format('select tracks.recall_ppmp(%L, %L)', tracks_test.p41(1), 'Again'),
+  '23514', null, 'P5t. A draft has nothing to recall');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*) from tracks.ppmp_item_reviews r
+    join tracks.ppmp_items i on i.id = r.item_id where i.ppmp_id = tracks_test.p41(1)),
+  :REVIEWS_BEFORE::bigint, 'P5t. ... and keeps every review entry');
+select tracks_test.eq(
+  (select note from tracks.audit_logs where action = 'PPMP_RECALLED' and entity_id = tracks_test.p41(1)),
+  'Sent in error', 'P5t. The reason goes to the audit log');
+
+-- ---------------------------------------------------------------------------
+-- P5u. The AIP reopened beneath the plan
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.submit_ppmp(tracks_test.p41(1));
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.reopen_aip(:AIP41_1::uuid, 'Reading it again');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'AIP', 'P5u. An AIP reopened beneath a submitted plan stops the issue');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.recall_ppmp(tracks_test.p41(1), 'The AIP is being read again');
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'AIP', 'P5u. ... and the submission');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select md5(snapshot::text) from tracks.ppmp_versions
+    where ppmp_id = tracks_test.p41(1) and version_no = 1),
+  :'SNAP_V1', 'P5u. The issued snapshot is unchanged by the whole of this');
+update tracks.aips set status = 'accepted' where id = :AIP41_1;
+
+-- ---------------------------------------------------------------------------
+-- P5v. The period closed. The BAC's three are asked of plan 4, which is
+-- submitted; the head's five of plan 1, which is a draft. Each states the
+-- period, so none of these is the plan's status answering instead.
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.set_period_status(:P41::uuid, 'closed');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  '23514', 'closed', 'P5v. A closed period refuses a head''s review');
+select tracks_test.raises(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000411', 'x')$$,
+  '23514', 'closed', 'P5v. ... a withdrawal');
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  '23514', 'closed', 'P5v. ... a submission');
+select tracks_test.raises(
+  format('select tracks.recall_ppmp(%L, %L)', tracks_test.p41(1), 'x'),
+  '23514', 'closed', 'P5v. ... a recall');
+select tracks_test.raises(
+  format('select tracks.start_ppmp_update(%L, %L)', tracks_test.p41(1), 'x'),
+  '23514', 'closed', 'P5v. ... an update');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000441', 'approved')$$,
+  '23514', 'closed', 'P5v. ... the BAC''s review');
+select tracks_test.raises(
+  format('select tracks.return_ppmp(%L)', tracks_test.p41(4)),
+  '23514', 'closed', 'P5v. ... sending back');
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(4)),
+  '23514', 'closed', 'P5v. ... and issuing');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.set_period_status(:P41::uuid, 'approved');
+
+-- ---------------------------------------------------------------------------
+-- P5w. Withdrawing on a returned plan touches the department's entry alone:
+-- the BAC's return still stands, so the line stays editable and the head can
+-- read it again.
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:L51::uuid, '80000000-0000-0000-0000-0000000041c5'::uuid);
+select tracks_test.add_full_line(:L52::uuid, '80000000-0000-0000-0000-0000000041c5'::uuid);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L51::uuid, 'approved');
+select tracks.review_ppmp_item(:L52::uuid, 'approved');
+select tracks.submit_ppmp(tracks_test.p41(5));
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:L51::uuid, 'returned', 'Wrong unit');
+select tracks.review_ppmp_item(:L52::uuid, 'approved');
+select tracks.return_ppmp(tracks_test.p41(5));
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set unit = 'box'
+     where id = 'e0000000-0000-0000-0000-000000000451'$$), 1,
+  'P5w. The head corrects the line the BAC returned');
+select tracks.review_ppmp_item(:L51::uuid, 'approved');
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set unit = 'carton'
+     where id = 'e0000000-0000-0000-0000-000000000451'$$), 0,
+  'P5w. ... and re-approved, it is frozen');
+select tracks.withdraw_ppmp_item_approval(:L51::uuid, 'The unit is a carton');
+select tracks_test.ok(
+  (select dept_status = 'pending' and bac_status = 'returned'
+     from tracks.v_ppmp_item_status where item_id = :L51),
+  'P5w. Withdrawn on a returned plan, it is pending for the head and still returned by the BAC');
+select tracks_test.eq(
+  (select count(*) from tracks.ppmp_item_reviews
+    where item_id = :L51 and stage = 'bac' and decision = 'withdrawn'),
+  0::bigint, 'P5w. ... because no BAC-stage entry was written');
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set unit = 'carton'
+     where id = 'e0000000-0000-0000-0000-000000000451'$$), 1,
+  'P5w. ... so it can be edited again');
+select tracks.review_ppmp_item(:L51::uuid, 'approved');
+select tracks_test.eq(
+  (tracks.submit_ppmp(tracks_test.p41(5))).status, 'submitted',
+  'P5w. Re-approved, the plan submits');
+select tracks_test.eq(
+  (select bac_status from tracks.v_ppmp_item_status where item_id = :L51), 'returned',
+  'P5w. ... and the BAC still has that line to read');
+
+select tracks_test.login(:BAC::uuid);
+select tracks.return_ppmp(tracks_test.p41(5));
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq(
+  (tracks.recall_ppmp(tracks_test.p41(5), 'Adding a line')).status, 'draft',
+  'P5w. A returned plan can be recalled');
+select tracks_test.ok(
+  (select bac_status = 'returned' from tracks.v_ppmp_item_status where item_id = :L51)
+  and (select bac_status = 'approved' from tracks.v_ppmp_item_status where item_id = :L52),
+  'P5w. ... and a recall resets no review: returned stays returned, approved stays approved');
+
+-- ---------------------------------------------------------------------------
+-- P5x. A head who sends back a line the BAC had approved cannot have it edited
+-- past the BAC: returning thaws it just as withdrawing does, so the BAC's
+-- approval has to go with it or the edited line would never be read.
+
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:L61::uuid, '80000000-0000-0000-0000-0000000041c6'::uuid);
+select tracks_test.add_full_line(:L62::uuid, '80000000-0000-0000-0000-0000000041c6'::uuid);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L61::uuid, 'approved');
+select tracks.review_ppmp_item(:L62::uuid, 'approved');
+select tracks.submit_ppmp(tracks_test.p41(6));
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:L61::uuid, 'approved');
+select tracks.review_ppmp_item(:L62::uuid, 'approved');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.recall_ppmp(tracks_test.p41(6), 'One more look');
+select tracks.review_ppmp_item(:L61::uuid, 'returned', 'Wrong quantity');
+select tracks_test.ok(
+  (select dept_status = 'returned' and bac_status = 'pending'
+     from tracks.v_ppmp_item_status where item_id = :L61),
+  'P5x. A head returning a BAC-approved line in a draft takes the BAC''s approval with it');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.eq(
+  tracks_test.affected($$update tracks.ppmp_items set quantity = 2
+     where id = 'e0000000-0000-0000-0000-000000000461'$$), 1,
+  'P5x. ... the line can be edited');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:L61::uuid, 'approved');
+select tracks.submit_ppmp(tracks_test.p41(6));
+select tracks_test.ok(
+  (select bac_pending = 1 and bac_approved = 1
+     from tracks.v_ppmp_totals where ppmp_id = tracks_test.p41(6)),
+  'P5x. ... and the BAC reads it again, and only it');
+
+-- ---------------------------------------------------------------------------
+-- P5y. Who. Each RPC runs as the owner, so no policy stands behind these.
+-- Plan 1 is a draft, so its review is the head's; plan 4 is submitted, so its
+-- review is the BAC's.
+
+select tracks_test.login(:CHO_HEAD::uuid);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  'P5y. The CHO head cannot review a CMO line');
+select tracks_test.refused(
+  $$select tracks.withdraw_ppmp_item_approval('e0000000-0000-0000-0000-000000000411', 'x')$$,
+  'P5y. ... or withdraw an approval on one');
+select tracks_test.refused(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  'P5y. ... or submit the CMO''s plan');
+select tracks_test.refused(
+  format('select tracks.recall_ppmp(%L, %L)', tracks_test.p41(4), 'x'),
+  'P5y. ... or recall it');
+select tracks_test.refused(
+  format('select tracks.start_ppmp_update(%L, %L)', tracks_test.p41(1), 'x'),
+  'P5y. ... or start its update');
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000441', 'approved')$$,
+  'P5y. The planning administrator cannot do the BAC''s reading');
+select tracks_test.refused(
+  format('select tracks.return_ppmp(%L)', tracks_test.p41(4)),
+  'P5y. ... or send a plan back');
+select tracks_test.refused(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(4)),
+  'P5y. ... or issue it');
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  'P5y. ... or a head''s');
+select tracks_test.refused(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  'P5y. ... or submit');
+
+select tracks_test.login(:SUPER_ADMIN::uuid);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000441', 'approved')$$,
+  'P5y. A super administrator follows the planning administrator: not the BAC''s reading');
+select tracks_test.refused(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p41(4)),
+  'P5y. ... or issuing');
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  'P5y. ... or a head''s review');
+select tracks_test.refused(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p41(1)),
+  'P5y. ... or a submission');
+
+select tracks_test.login(:TWO_OFFICE::uuid);
+select tracks_test.act_as(:CMO);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  'P5y. Encoding for the CMO, a person who heads the CHO cannot review a CMO line');
+select tracks_test.act_as(:CHO);
+select tracks_test.refused(
+  $$select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000411', 'approved')$$,
+  'P5y. ... and acting as the CHO, heading it does not follow them to the CMO');
+select tracks_test.add_full_line(:L71::uuid, '80000000-0000-0000-0000-0000000041c7'::uuid);
+select tracks_test.eq(
+  (tracks.review_ppmp_item(:L71::uuid, 'approved')).decision, 'approved',
+  'P5y. ... while on the CHO''s own line it stands');
+select tracks_test.act_as(null);
+
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  $$select tracks.review_ppmp_item('00000000-0000-0000-0000-000000000000', 'approved')$$,
+  'P0002', null, 'P5y. An unknown line is not found to review');
+select tracks_test.raises(
+  $$select tracks.withdraw_ppmp_item_approval('00000000-0000-0000-0000-000000000000', 'x')$$,
+  'P0002', null, 'P5y. ... or to withdraw');
+select tracks_test.raises(
+  $$select tracks.submit_ppmp('00000000-0000-0000-0000-000000000000')$$,
+  'P0002', null, 'P5y. An unknown plan is not found to submit');
+select tracks_test.raises(
+  $$select tracks.recall_ppmp('00000000-0000-0000-0000-000000000000', 'x')$$,
+  'P0002', null, 'P5y. ... to recall');
+select tracks_test.raises(
+  $$select tracks.start_ppmp_update('00000000-0000-0000-0000-000000000000', 'x')$$,
+  'P0002', null, 'P5y. ... to update');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  $$select tracks.return_ppmp('00000000-0000-0000-0000-000000000000')$$,
+  'P0002', null, 'P5y. ... to send back');
+select tracks_test.raises(
+  $$select tracks.issue_ppmp('00000000-0000-0000-0000-000000000000')$$,
+  'P0002', null, 'P5y. ... or to issue');
+select tracks_test.logout();
+
+select tracks_test.ok(
+  (select count(*) = 7
+          and bool_and(p.prosecdef)
+          and bool_and(has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+          and not bool_or(has_function_privilege('anon', p.oid, 'EXECUTE'))
+          and bool_and(p.proconfig @> array['search_path=tracks, public'])
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'tracks'
+      and p.proname in ('review_ppmp_item', 'withdraw_ppmp_item_approval', 'submit_ppmp',
+                        'return_ppmp', 'recall_ppmp', 'issue_ppmp', 'start_ppmp_update')),
+  'P5z. All seven are SECURITY DEFINER with a fixed search_path, for authenticated and not anon');
+
 -- Reference data and the trail must survive the wipe; rows around the lines
 -- must exist for the wipe to have anything to refuse.
 insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks)
