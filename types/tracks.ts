@@ -12,6 +12,7 @@ export type UserRole =
   | 'planning_admin'
   | 'budget'
   | 'accounting'
+  | 'bac_secretariat'
   | 'viewer'
 
 export type AipStatus = 'draft' | 'submitted' | 'returned' | 'accepted'

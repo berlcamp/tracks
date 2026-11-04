@@ -28,6 +28,7 @@ planning@tracks.local|Perla Planning|planning_admin|-
 planstaff@tracks.local|Sonia Staff|planning_staff|-
 budget@tracks.local|Benito Budget|budget|-
 accounting@tracks.local|Aurora Accounting|accounting|-
+bac@tracks.local|Bella BAC|bac_secretariat|-
 viewer@tracks.local|Victor Viewer|viewer|-
 cmo.head@tracks.local|Hector Head (CMO)|dept_head|CMO
 cmo.encoder@tracks.local|Elena Encoder (CMO)|dept_encoder|CMO

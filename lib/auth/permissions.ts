@@ -17,6 +17,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   planning_admin: 'City Planning Administrator',
   budget: 'Budget Office',
   accounting: 'Accounting Office',
+  bac_secretariat: 'BAC Secretariat',
   viewer: 'Viewer',
 }
 

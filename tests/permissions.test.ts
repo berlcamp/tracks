@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canDeleteRow, canEditPpa, canFinalizePeriod, canModifyStructure, canReviewPpa,
   canAccept, canManageDemo, canReopen, canSeeReviewColumn, canSetPeriodStatus,
-  canSubmit, contextForRow, lockOf, ownsRow, reviewStage,
+  canSubmit, contextForRow, lockOf, ownsRow, reviewStage, ROLE_LABELS,
   type EditContext, type RowLock, type Viewer,
 } from '@/lib/auth/permissions'
 
@@ -345,5 +345,11 @@ describe('canManageDemo', () => {
       expect(canManageDemo(role, false)).toBe(false)
     }
     expect(canManageDemo(null, false)).toBe(false)
+  })
+})
+
+describe('role labels', () => {
+  it('names the BAC Secretariat', () => {
+    expect(ROLE_LABELS.bac_secretariat).toBe('BAC Secretariat')
   })
 })

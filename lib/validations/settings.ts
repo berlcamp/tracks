@@ -43,7 +43,7 @@ export const inviteSchema = z
     fullName: z.string().trim().min(1).max(200),
     role: z.enum([
       'dept_encoder', 'dept_head', 'planning_staff', 'planning_admin',
-      'budget', 'accounting', 'viewer',
+      'budget', 'accounting', 'viewer', 'bac_secretariat',
     ]),
     departmentId: z.union([z.uuid(), z.literal('')]).optional()
       .transform((v) => (v ? v : null)),
@@ -67,7 +67,7 @@ export const roleAssignmentSchema = z
     roleId: z.uuid(),
     role: z.enum([
       'dept_encoder', 'dept_head', 'planning_staff', 'planning_admin',
-      'budget', 'accounting', 'viewer',
+      'budget', 'accounting', 'viewer', 'bac_secretariat',
     ]),
     departmentId: z.union([z.uuid(), z.literal('')]).optional()
       .transform((v) => (v ? v : null)),

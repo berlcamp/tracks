@@ -5,6 +5,7 @@ export const DEPARTMENT_EMAIL = 'cmo.head@tracks.local'
 export const OTHER_DEPARTMENT_EMAIL = 'cho.head@tracks.local'
 export const BUDGET_EMAIL = 'budget@tracks.local'
 export const ACCOUNTING_EMAIL = 'accounting@tracks.local'
+export const BAC_EMAIL = 'bac@tracks.local'
 export const VIEWER_EMAIL = 'viewer@tracks.local'
 export const DEV_PASSWORD = 'localdev12345'
 
