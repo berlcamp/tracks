@@ -791,6 +791,192 @@ select tracks_test.eq(
     where id = 'e0000000-0000-0000-0000-0000000003a6'), 1,
   'P3r. ... and is stamped with the version, not silently with null');
 
+-- ---------------------------------------------------------------------------
+-- P4. The display views and the budget limit.
+--   period 2040 (approved): one CMO annual, accepted. A heading at 2, PPA X at
+--   1 (PS 900000, MOOE 100000, FE 20000, CO 50000), PPA Y at 3 (MOOE 30000),
+--   and PPA Z at 4, which City Planning has not approved.
+
+\set P40    '''60000000-0000-0000-0000-000000000040'''
+\set AIP40  '''70000000-0000-0000-0000-000000000401'''
+\set H40    '''80000000-0000-0000-0000-0000000040f1'''
+\set PPA_X  '''80000000-0000-0000-0000-0000000040a1'''
+\set PPA_Y  '''80000000-0000-0000-0000-0000000040b1'''
+\set PPA_Z  '''80000000-0000-0000-0000-0000000040c1'''
+\set LX1    '''e0000000-0000-0000-0000-000000000401'''
+\set LX2    '''e0000000-0000-0000-0000-000000000402'''
+\set LY1    '''e0000000-0000-0000-0000-000000000403'''
+
+insert into tracks.aip_periods (id, year, title, status)
+values (:P40, 2040, 'CY 2040 Annual Investment Program', 'approved');
+insert into tracks.aips (id, period_id, department_id, kind, status)
+values (:AIP40, :P40, :CMO, 'annual', 'accepted');
+insert into tracks.ppas (id, aip_id, department_id, row_kind, description, sort_order,
+                         amount_ps, amount_mooe, amount_fe, amount_co) values
+  (:PPA_X, :AIP40, :CMO, 'ppa', 'PPA X', 1, 900000, 100000, 20000, 50000),
+  (:H40,   :AIP40, :CMO, 'header', 'A heading between', 2, 0, 0, 0, 0),
+  (:PPA_Y, :AIP40, :CMO, 'ppa', 'PPA Y', 3, 0, 30000, 0, 0),
+  (:PPA_Z, :AIP40, :CMO, 'ppa', 'PPA Z', 4, 0, 10000, 0, 0);
+insert into tracks.ppa_reviews (ppa_id, stage, decision)
+select id, 'planning', 'approved' from tracks.ppas
+ where aip_id = :AIP40 and row_kind = 'ppa' and id <> :PPA_Z;
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.open_ppmp(:AIP40::uuid);
+select tracks_test.logout();
+select quote_literal(id) as "PL40" from tracks.ppmps where aip_id = :AIP40 \gset
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  (select limit_amount from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  150000.00::numeric, 'P4a. The limit is MOOE + CO; PS and FE are excluded');
+select tracks_test.ok(
+  (select limit_source = 'aip' and programmed = 0 and remaining = 150000 and not over_limit
+          and line_count = 0
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  'P4a. A PPA with no lines stands at its full limit, from the AIP');
+select tracks_test.eq(
+  (select array_agg(ppa_id order by ppa_sort_order) from tracks.v_ppmp_ppa_standing where ppmp_id = :PL40),
+  array[:PPA_X, :PPA_Y]::uuid[],
+  'P4a. Only approved PPAs stand: no heading, and not a PPA City Planning has not passed');
+select tracks_test.logout();
+
+-- Y is inserted first, with the lowest line sort_order, so neither insertion
+-- order nor a line's own sort_order alone can produce the expected numbering.
+insert into tracks.ppmp_items (id, ppmp_id, aip_id, ppa_id, department_id, description,
+                               procurement_type, quantity, unit, unit_cost, sort_order)
+values (:LY1, :PL40, :AIP40, :PPA_Y, :CMO, 'Y line', 'goods', 1, 'unit', 5000, 1),
+       (:LX2, :PL40, :AIP40, :PPA_X, :CMO, 'X second', 'goods', 1, 'unit', 100000, 6),
+       (:LX1, :PL40, :AIP40, :PPA_X, :CMO, 'X first', 'goods', 1, 'unit', 60000, 5);
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select over_limit and remaining = -10000 and programmed = 160000 and line_count = 2
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  'P4b. 160000 against a limit of 150000 is over by 10000, and reported rather than refused');
+select tracks_test.eq(
+  (select array_agg(description order by line_no) from tracks.v_ppmp_rows where ppmp_id = :PL40),
+  array['X first', 'X second', 'Y line'],
+  'P4c. line_no follows the PPA''s place in the document, then the line''s, across PPAs');
+select tracks_test.eq(
+  (select array_agg(line_no order by line_no) from tracks.v_ppmp_rows where ppmp_id = :PL40),
+  array[1, 2, 3]::bigint[],
+  'P4c. ... and a heading takes no number and consumes none');
+select tracks_test.logout();
+
+insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks)
+values (:LX1, 'department', 'approved', 'Checked'),
+       (:LY1, 'bac', 'returned', 'Specify the model');
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select total = 165000 and line_count = 3 and status = 'draft' and stage is null
+          and version_no = 1 and kind = 'annual' and fund_id is null
+          and period_id = :P40 and department_id = :CMO
+          and dept_approved = 1 and dept_pending = 2
+          and bac_returned = 1 and bac_pending = 2 and bac_approved = 0
+          and over_limit_count = 1
+     from tracks.v_ppmp_totals where ppmp_id = :PL40),
+  'P4d. The plan total is 165000, with the review counts and the one PPA over its limit');
+select tracks_test.ok(
+  (select dept_status = 'approved' and bac_status = 'pending' and dept_remarks = 'Checked'
+          and ppa_ref_code is null and ppa_description = 'PPA X' and ppa_sort_order = 1
+          and aip_status = 'accepted' and period_status = 'approved' and plan_status = 'draft'
+          and version_no = 1 and author_name is null and mode_name is null
+     from tracks.v_ppmp_rows where id = :LX1),
+  'P4d. A row carries its review state, its PPA and the statuses around it');
+select tracks_test.logout();
+
+-- The enacted basis.
+insert into tracks.budget_enactments (id, period_id, ordinance_no, enacted_on)
+values ('c0000000-0000-0000-0000-000000000401', :P40, 'AO-2040-1', '2040-01-10'),
+       ('c0000000-0000-0000-0000-000000000402', :P40, 'AO-2040-2', '2040-03-01');
+insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+values ('c0000000-0000-0000-0000-000000000401', :PPA_X, 120000, 'Enacted lower');
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  (select limit_source from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X), 'aip',
+  'P4e. An adjustment on an ordinance the plan is not linked to has no effect');
+select tracks_test.logout();
+update tracks.ppmps set enactment_id = 'c0000000-0000-0000-0000-000000000401' where id = :PL40;
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select limit_amount = 120000 and limit_source = 'enacted' and remaining = -40000 and over_limit
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  'P4e. A draft plan linked to an enactment stands on the enacted limit');
+select tracks_test.ok(
+  (select limit_amount = 30000 and limit_source = 'aip'
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_Y),
+  'P4e. ... and a PPA with no adjustment keeps its AIP limit');
+select tracks_test.logout();
+
+update tracks.ppmps set status = 'submitted', stage = 'indicative' where id = :PL40;
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select limit_amount = 150000 and limit_source = 'aip'
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  'P4f. A submitted plan stamped indicative reads the AIP limit though an enactment is linked');
+select tracks_test.logout();
+update tracks.ppmps set stage = 'final' where id = :PL40;
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select limit_amount = 120000 and limit_source = 'enacted'
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  'P4f. ... and the enacted limit once it is stamped final');
+select tracks_test.logout();
+update tracks.ppmps set status = 'draft', stage = null where id = :PL40;
+
+-- A later ordinance builds on an earlier one.
+insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+values ('c0000000-0000-0000-0000-000000000402', :PPA_X, 90000, 'Supplemental budget cut');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  (select limit_amount from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X), 120000.00::numeric,
+  'P4g. Linked to the earlier ordinance, a later one''s adjustment has no effect');
+select tracks_test.logout();
+update tracks.ppmps set enactment_id = 'c0000000-0000-0000-0000-000000000402' where id = :PL40;
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  (select limit_amount from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X), 90000.00::numeric,
+  'P4g. Re-linked to the later ordinance, it applies');
+select tracks_test.logout();
+
+insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+values ('c0000000-0000-0000-0000-000000000401', :PPA_Y, 20000, 'Enacted lower');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select limit_amount = 20000 and limit_source = 'enacted'
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_Y),
+  'P4h. An adjustment under the earlier ordinance still applies to a plan linked to the later');
+select tracks_test.logout();
+
+insert into tracks.budget_enactments (id, period_id, ordinance_no, enacted_on)
+values ('c0000000-0000-0000-0000-000000000403', :P40, 'AO-2040-3', '2040-05-01');
+insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+values ('c0000000-0000-0000-0000-000000000403', :PPA_X, 0, 'Defunded');
+update tracks.ppmps set enactment_id = 'c0000000-0000-0000-0000-000000000403' where id = :PL40;
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select limit_amount = 0 and limit_source = 'enacted' and remaining = -160000
+     from tracks.v_ppmp_ppa_standing where ppa_id = :PPA_X),
+  'P4i. An enacted limit of 0 stands at 0 and does not fall back to the AIP');
+select tracks_test.logout();
+
+-- Demo mode is off here. The control reads as the superuser, who is not
+-- subject to the demo predicate, to prove there is something to hide.
+select tracks_test.ok(
+  (select count(*) > 0 from tracks.v_ppmp_totals where period_id = :DEMO_PERIOD),
+  'P4j. Control: the demo period has a plan');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select count(*) from tracks.v_ppmp_totals where period_id = :DEMO_PERIOD) = 0
+  and (select count(*) from tracks.v_ppmp_rows where period_status is not null
+         and aip_id = :DEMO_AIP) = 0
+  and (select count(*) from tracks.v_ppmp_ppa_standing where aip_id = :DEMO_AIP) = 0,
+  'P4j. With demo mode off, all three views return 0 rows for the demo period');
+select tracks_test.logout();
+
 -- Reference data and the trail must survive the wipe; rows around the lines
 -- must exist for the wipe to have anything to refuse.
 insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks)
