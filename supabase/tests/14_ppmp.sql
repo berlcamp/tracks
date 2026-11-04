@@ -1971,6 +1971,363 @@ select tracks_test.ok(
                         'return_ppmp', 'recall_ppmp', 'issue_ppmp', 'start_ppmp_update')),
   'P5z. All seven are SECURITY DEFINER with a fixed search_path, for authenticated and not anon');
 
+-- ---------------------------------------------------------------------------
+-- P6. The enacted budget stands beside the AIP.
+--   period 2042 (approved), the CMO's documents, all accepted. Numbered by the
+--   last digit of the AIP's id:
+--     1  annual: PPA A (limit 200000), PPA B (limit 50000), and a heading
+--     2  supplemental, one PPA (limit 100000): issued as Indicative, then updated
+--     3  supplemental: refused at submission on an enacted limit
+--     4  supplemental: refused at issue on an enacted limit
+--     5  supplemental: no lines, only ever re-linked
+--   period 2043 (closed) holds one plan, for what a closed period refuses.
+
+\set P42     '''60000000-0000-0000-0000-000000000042'''
+\set AIP42_1 '''70000000-0000-0000-0000-000000000421'''
+\set PPA_42A '''80000000-0000-0000-0000-0000000042a1'''
+\set PPA_42B '''80000000-0000-0000-0000-0000000042b1'''
+\set HDR_42  '''80000000-0000-0000-0000-0000000042f1'''
+\set PPA_42_2 '''80000000-0000-0000-0000-0000000042c2'''
+\set PPA_42_3 '''80000000-0000-0000-0000-0000000042c3'''
+\set PPA_42_4 '''80000000-0000-0000-0000-0000000042c4'''
+\set M1 '''e0000000-0000-0000-0000-000000000421'''
+\set M2 '''e0000000-0000-0000-0000-000000000422'''
+\set M3 '''e0000000-0000-0000-0000-000000000423'''
+\set M4 '''e0000000-0000-0000-0000-000000000424'''
+\set M5 '''e0000000-0000-0000-0000-000000000425'''
+\set P43     '''60000000-0000-0000-0000-000000000043'''
+\set PPA_43  '''80000000-0000-0000-0000-0000000043a1'''
+
+insert into tracks.aip_periods (id, year, title, status) values
+  (:P42, 2042, 'CY 2042 Annual Investment Program', 'approved'),
+  (:P43, 2043, 'CY 2043 Annual Investment Program', 'closed');
+insert into tracks.aips (id, period_id, department_id, kind, status)
+values (:AIP42_1, :P42, :CMO, 'annual', 'accepted'),
+       ('70000000-0000-0000-0000-000000000431', :P43, :CMO, 'annual', 'accepted');
+insert into tracks.aips (id, period_id, department_id, kind, supplemental_no, status)
+select ('70000000-0000-0000-0000-00000000042' || n)::uuid, :P42, :CMO, 'supplemental', n - 1, 'accepted'
+  from generate_series(2, 5) n;
+insert into tracks.ppas (id, aip_id, department_id, row_kind, ref_code, description, sort_order,
+                         amount_mooe, amount_co) values
+  (:PPA_42A, :AIP42_1, :CMO, 'ppa', 'REF-42A', 'PPA 42A', 2, 150000, 50000),
+  (:PPA_42B, :AIP42_1, :CMO, 'ppa', 'REF-42B', 'PPA 42B', 3, 50000, 0),
+  (:PPA_42_2, '70000000-0000-0000-0000-000000000422', :CMO, 'ppa', 'REF-42-2', 'PPA 42-2', 1, 100000, 0),
+  (:PPA_42_3, '70000000-0000-0000-0000-000000000423', :CMO, 'ppa', 'REF-42-3', 'PPA 42-3', 1, 100000, 0),
+  (:PPA_42_4, '70000000-0000-0000-0000-000000000424', :CMO, 'ppa', 'REF-42-4', 'PPA 42-4', 1, 100000, 0),
+  (:PPA_43, '70000000-0000-0000-0000-000000000431', :CMO, 'ppa', 'REF-43', 'PPA 43', 1, 100000, 0);
+insert into tracks.ppas (id, aip_id, department_id, row_kind, description, sort_order)
+values (:HDR_42, :AIP42_1, :CMO, 'header', 'A heading', 1);
+insert into tracks.ppa_reviews (ppa_id, stage, decision)
+select p.id, 'planning', 'approved' from tracks.ppas p join tracks.aips a on a.id = p.aip_id
+ where a.period_id = :P42 and p.row_kind = 'ppa';
+-- The closed period's plan is written straight in: a plan cannot be opened in
+-- a period that is closed.
+insert into tracks.ppmps (aip_id) values ('70000000-0000-0000-0000-000000000431');
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.open_ppmps_for_period(:P42::uuid, 'annual');
+select tracks.open_ppmps_for_period(:P42::uuid, 'supplemental');
+select tracks_test.logout();
+
+create or replace function tracks_test.p42(p_n int)
+returns uuid language sql stable as $$
+  select id from tracks.ppmps
+   where aip_id = ('70000000-0000-0000-0000-00000000042' || p_n)::uuid;
+$$;
+grant execute on function tracks_test.p42(int) to authenticated;
+
+-- P6a. Who records the enactment
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.refused(
+  format('select tracks.record_budget_enactment(%L, %L, %L)', :P42::text, 'AO-X', '2042-01-01'),
+  'P6a. A department head cannot record an enactment');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.refused(
+  format('select tracks.record_budget_enactment(%L, %L, %L)', :P42::text, 'AO-X', '2042-01-01'),
+  'P6a. ... nor can the BAC Secretariat');
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.raises(
+  format('select tracks.record_budget_enactment(%L, %L, %L)', :P42::text, '  ', '2042-01-01'),
+  '23514', 'ordinance', 'P6a. An enactment needs an ordinance number');
+select tracks_test.raises(
+  format('select tracks.record_budget_enactment(%L, %L, %L)', gen_random_uuid()::text, 'AO-X', '2042-01-01'),
+  'P0002', null, 'P6a. ... and a period that exists');
+select tracks_test.eq(
+  (tracks.record_budget_enactment(:P42::uuid, 'AO-2042-1', '2042-01-10', 'General budget')).ordinance_no,
+  'AO-2042-1', 'P6a. Budget records an enactment');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  (tracks.record_budget_enactment(:P42::uuid, 'AO-2042-2', '2042-06-01')).ordinance_no,
+  'AO-2042-2', 'P6a. ... and so does the planning administrator, who may record several in a year');
+select tracks_test.login(:SUPER_ADMIN::uuid);
+select tracks_test.eq(
+  (tracks.record_budget_enactment(:P42::uuid, 'AO-2042-3', '2042-09-01')).ordinance_no,
+  'AO-2042-3', 'P6a. ... and the super administrator follows the planning administrator');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select count(*) = 3 and bool_and(recorded_by is not null) from tracks.budget_enactments where period_id = :P42),
+  'P6a. Three enactments stand, each with who recorded it');
+select tracks_test.ok(
+  (select count(*) = 3 from tracks.audit_logs
+    where action = 'BUDGET_ENACTMENT_RECORDED' and entity_type = 'budget_enactment'),
+  'P6a. Each is audited');
+create temporary table p6_enactment as
+select (select id from tracks.budget_enactments where ordinance_no = 'AO-2042-1') as e1,
+       (select id from tracks.budget_enactments where ordinance_no = 'AO-2042-2') as e2;
+grant select on p6_enactment to authenticated;
+
+-- P6b. An adjustment
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, 1000, %L)', (select e1 from p6_enactment), :PPA_42A::text, '  '),
+  '23514', 'reason', 'P6b. An adjustment with a blank reason is refused');
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, -1, %L)', (select e1 from p6_enactment), :PPA_42A::text, 'Cut'),
+  '23514', 'negative', 'P6b. ... a negative limit is refused');
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, null, %L)', (select e1 from p6_enactment), :PPA_42A::text, 'Cut'),
+  '23514', 'limit', 'P6b. ... and so is a missing one');
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, 1000, %L)', (select e1 from p6_enactment), :HDR_42::text, 'Cut'),
+  '23514', 'heading', 'P6b. ... a heading takes no limit');
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, 1000, %L)', (select e1 from p6_enactment), tracks_test.p41(1)::text, 'Cut'),
+  'P0002', null, 'P6b. ... nor does an id that is no PPA');
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, 1000, %L)', (select e1 from p6_enactment), '80000000-0000-0000-0000-0000000041a1', 'Cut'),
+  '23514', 'period', 'P6b. ... nor does a PPA of another period');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.refused(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, 1000, %L)', (select e1 from p6_enactment), :PPA_42A::text, 'Cut'),
+  'P6b. A department head cannot adjust a limit');
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.eq(
+  (tracks.record_ppa_budget_adjustment((select e1 from p6_enactment), :PPA_42B::uuid, 0, 'Not funded')).enacted_limit,
+  0.00::numeric, 'P6b. A limit of 0 is a limit');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select count(*) = 1 from tracks.audit_logs
+    where action = 'PPA_BUDGET_ADJUSTED' and entity_type = 'ppa_budget_adjustment'
+      and note = 'Not funded'),
+  'P6b. An adjustment is audited, with its reason');
+-- Put B back to a figure the lines below fit under.
+select tracks_test.login(:BUDGET::uuid);
+select tracks.record_ppa_budget_adjustment((select e1 from p6_enactment), :PPA_42B::uuid, 30000, 'Appropriated at 30000');
+select tracks_test.logout();
+
+-- P6c. Append-only
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.refused(
+  $$update tracks.ppa_budget_adjustments set enacted_limit = 1$$,
+  'P6c. Not even the planning administrator updates an adjustment');
+select tracks_test.refused(
+  $$delete from tracks.ppa_budget_adjustments$$,
+  'P6c. ... or deletes one');
+select tracks_test.refused(
+  $$insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+    select e1, '80000000-0000-0000-0000-0000000042a1', 1, 'Direct' from p6_enactment$$,
+  'P6c. ... or writes one other than through the function');
+select tracks_test.logout();
+
+-- P6d. Linking
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.raises(
+  format('select tracks.link_ppmp_enactment(%L, array[%L]::uuid[])', (select e1 from p6_enactment), tracks_test.p41(1)),
+  '23514', 'period', 'P6d. A plan of another period cannot be linked');
+select tracks_test.raises(
+  format('select tracks.link_ppmp_enactment(%L, array[%L, %L]::uuid[])', (select e1 from p6_enactment), tracks_test.p42(5), gen_random_uuid()),
+  'P0002', null, 'P6d. ... nor a plan that does not exist');
+select tracks_test.raises(
+  format('select tracks.link_ppmp_enactment(%L, %L::uuid[])', (select e1 from p6_enactment), '{}'),
+  '23514', 'plan', 'P6d. ... nor an empty list');
+select tracks_test.ok(
+  (select count(*) = 0 from tracks.ppmps m join tracks.aips a on a.id = m.aip_id
+    where a.period_id = :P42 and m.enactment_id is not null),
+  'P6d. A refused link leaves every plan unlinked, the good one in the list included');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.refused(
+  format('select tracks.link_ppmp_enactment(%L, array[%L]::uuid[])', (select e1 from p6_enactment), tracks_test.p42(5)),
+  'P6d. A department head cannot link an ordinance');
+select tracks_test.logout();
+
+-- P6e. Plan 1: linked while a draft, then submitted
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:M1::uuid, :PPA_42A::uuid, 150000);
+select tracks_test.add_full_line('e0000000-0000-0000-0000-000000000426', :PPA_42B::uuid, 20000);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:M1::uuid, 'approved');
+select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000426', 'approved');
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.eq(
+  tracks.link_ppmp_enactment((select e1 from p6_enactment), array[tracks_test.p42(1)]), 1,
+  'P6e. Linking a plan returns how many were linked');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select limit_source = 'enacted' and limit_amount = 30000 from tracks.v_ppmp_ppa_standing
+    where ppmp_id = tracks_test.p42(1) and ppa_id = :PPA_42B),
+  'P6e. A linked draft is held to the enacted limit');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq((tracks.submit_ppmp(tracks_test.p42(1))).stage, 'final',
+  'P6e. Submitting a linked draft stamps Final');
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:M1::uuid, 'approved');
+select tracks.review_ppmp_item('e0000000-0000-0000-0000-000000000426', 'approved');
+select tracks_test.eq((tracks.issue_ppmp(tracks_test.p42(1))).status, 'issued',
+  'P6e. ... and the BAC issues it');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select stage = 'final' from tracks.ppmp_versions where ppmp_id = tracks_test.p42(1) and version_no = 1),
+  'P6e. The issued version is a Final');
+
+-- P6h and P6i. Adjusted after issue; the AIP itself does not move
+create temporary table p6_aip_before as
+select (select to_jsonb(t) from tracks.v_aip_totals t where t.aip_id = :AIP42_1) as totals,
+       (select jsonb_agg(to_jsonb(p) - 'updated_at' order by p.id) from tracks.ppas p where p.aip_id = :AIP42_1) as ppas;
+grant select on p6_aip_before to authenticated;
+select tracks_test.login(:BUDGET::uuid);
+select tracks.record_ppa_budget_adjustment((select e1 from p6_enactment), :PPA_42A::uuid, 100000, 'Appropriated at 100000');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select status = 'issued' and stage = 'final' from tracks.ppmps where id = tracks_test.p42(1)),
+  'P6h. The plan stays issued');
+select tracks_test.ok(
+  (select over_limit and limit_amount = 100000 and programmed = 150000 and limit_source = 'enacted'
+     from tracks.v_ppmp_ppa_standing where ppmp_id = tracks_test.p42(1) and ppa_id = :PPA_42A),
+  'P6h. ... and its standing reports 150000 against 100000, over the limit');
+select tracks_test.ok(
+  (select over_limit_count = 1 from tracks.v_ppmp_totals where ppmp_id = tracks_test.p42(1)),
+  'P6h. ... and the plan counts one PPA over');
+select tracks_test.ok(
+  (select totals = (select to_jsonb(t) from tracks.v_aip_totals t where t.aip_id = :AIP42_1)
+          and ppas = (select jsonb_agg(to_jsonb(p) - 'updated_at' order by p.id) from tracks.ppas p where p.aip_id = :AIP42_1)
+     from p6_aip_before),
+  'P6i. The AIP''s totals and every one of its rows are as they were');
+
+-- P6f. Plan 2: linked while submitted, so the issued version is Indicative
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:M2::uuid, :PPA_42_2::uuid, 50000);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:M2::uuid, 'approved');
+select tracks_test.eq((tracks.submit_ppmp(tracks_test.p42(2))).stage, 'indicative',
+  'P6f. With nothing linked it is stamped Indicative');
+select tracks_test.login(:BUDGET::uuid);
+select tracks.record_ppa_budget_adjustment((select e1 from p6_enactment), :PPA_42_2::uuid, 60000, 'Appropriated at 60000');
+select tracks.link_ppmp_enactment((select e1 from p6_enactment), array[tracks_test.p42(2)]);
+select tracks_test.logout();
+select tracks_test.ok(
+  (select stage = 'indicative' and status = 'submitted' from tracks.ppmps where id = tracks_test.p42(2)),
+  'P6f. Linking does not restamp a submitted plan');
+select tracks_test.ok(
+  (select limit_source = 'aip' and limit_amount = 100000 from tracks.v_ppmp_ppa_standing
+    where ppmp_id = tracks_test.p42(2) and ppa_id = :PPA_42_2),
+  'P6f. ... and the version being read is still held to the AIP limit');
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:M2::uuid, 'approved');
+select tracks_test.eq((tracks.issue_ppmp(tracks_test.p42(2))).stage, 'indicative',
+  'P6f. The issued version is Indicative');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.start_ppmp_update(tracks_test.p42(2), 'The ordinance is enacted');
+select tracks_test.ok(
+  (select limit_source = 'enacted' and limit_amount = 60000 from tracks.v_ppmp_ppa_standing
+    where ppmp_id = tracks_test.p42(2) and ppa_id = :PPA_42_2),
+  'P6f. The update, a draft linked to the ordinance, is held to the enacted limit');
+select tracks_test.eq((tracks.submit_ppmp(tracks_test.p42(2))).stage, 'final',
+  'P6f. ... and submitting it stamps Final');
+select tracks_test.logout();
+
+-- P6j. Submission refused on an enacted limit: 50000 fits the AIP's 100000.
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:M3::uuid, :PPA_42_3::uuid, 50000);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:M3::uuid, 'approved');
+select tracks_test.login(:BUDGET::uuid);
+select tracks.record_ppa_budget_adjustment((select e1 from p6_enactment), :PPA_42_3::uuid, 30000, 'Appropriated at 30000');
+select tracks.link_ppmp_enactment((select e1 from p6_enactment), array[tracks_test.p42(3)]);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p42(3)),
+  '23514', 'REF-42-3 (programmed 50000.00, limit 30000.00)',
+  'P6j. Submission is refused on the enacted limit, naming the PPA and both amounts');
+select tracks_test.logout();
+select tracks_test.eq((select status from tracks.ppmps where id = tracks_test.p42(3)), 'draft',
+  'P6j. ... and the plan stays a draft');
+
+-- P6k. Issue refused on an enacted limit, lowered after the plan was submitted
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.add_full_line(:M4::uuid, :PPA_42_4::uuid, 80000);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.review_ppmp_item(:M4::uuid, 'approved');
+select tracks_test.login(:BUDGET::uuid);
+select tracks.link_ppmp_enactment((select e1 from p6_enactment), array[tracks_test.p42(4)]);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.eq((tracks.submit_ppmp(tracks_test.p42(4))).stage, 'final',
+  'P6k. A plan within its limit is submitted as Final');
+select tracks_test.login(:BAC::uuid);
+select tracks.review_ppmp_item(:M4::uuid, 'approved');
+select tracks_test.login(:BUDGET::uuid);
+select tracks.record_ppa_budget_adjustment((select e1 from p6_enactment), :PPA_42_4::uuid, 60000, 'Appropriated at 60000');
+select tracks_test.login(:BAC::uuid);
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p42(4)),
+  '23514', 'REF-42-4 (programmed 80000.00, limit 60000.00)',
+  'P6k. Issue is refused on the enacted limit, naming the PPA and both amounts');
+select tracks_test.logout();
+select tracks_test.eq((select status from tracks.ppmps where id = tracks_test.p42(4)), 'submitted',
+  'P6k. ... and the plan stays submitted');
+
+-- P6g. Re-linking records the ordinance it replaced
+select tracks_test.login(:BUDGET::uuid);
+select tracks.link_ppmp_enactment((select e1 from p6_enactment), array[tracks_test.p42(5)]);
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.eq(
+  tracks.link_ppmp_enactment((select e2 from p6_enactment), array[tracks_test.p42(5)]), 1,
+  'P6g. A plan is re-linked to a later ordinance');
+select tracks_test.eq(
+  tracks.link_ppmp_enactment((select e2 from p6_enactment), array[tracks_test.p42(5)]), 0,
+  'P6g. ... and linking what is already linked changes nothing');
+select tracks_test.logout();
+select tracks_test.ok(
+  (select enactment_id = (select e2 from p6_enactment) from tracks.ppmps where id = tracks_test.p42(5)),
+  'P6g. The plan holds the one link');
+select tracks_test.ok(
+  (select count(*) = 2
+      and count(*) filter (where old_values ->> 'enactment_id' is null
+                             and new_values ->> 'enactment_id' = (select e1::text from p6_enactment)) = 1
+      and count(*) filter (where old_values ->> 'enactment_id' = (select e1::text from p6_enactment)
+                             and new_values ->> 'enactment_id' = (select e2::text from p6_enactment)) = 1
+     from tracks.audit_logs
+    where action = 'PPMP_ENACTMENT_LINKED' and entity_type = 'ppmp' and entity_id = tracks_test.p42(5)),
+  'P6g. Each link is audited, and the second holds the old ordinance and the new');
+
+-- P6l. A closed period takes none of the three
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.raises(
+  format('select tracks.record_budget_enactment(%L, %L, %L)', :P43::text, 'AO-2043-1', '2043-01-01'),
+  '23514', 'closed', 'P6l. No enactment is recorded in a closed period');
+select tracks_test.logout();
+insert into tracks.budget_enactments (id, period_id, ordinance_no, enacted_on)
+values ('c0000000-0000-0000-0000-000000000431', :P43, 'AO-2043-1', '2043-01-01');
+select tracks_test.login(:BUDGET::uuid);
+select tracks_test.raises(
+  format('select tracks.record_ppa_budget_adjustment(%L, %L, 1000, %L)', 'c0000000-0000-0000-0000-000000000431', :PPA_43::text, 'Cut'),
+  '23514', 'closed', 'P6l. ... no adjustment is recorded in one');
+select tracks_test.raises(
+  format('select tracks.link_ppmp_enactment(%L, array[%L]::uuid[])', 'c0000000-0000-0000-0000-000000000431',
+         (select id from tracks.ppmps where aip_id = '70000000-0000-0000-0000-000000000431')),
+  '23514', 'closed', 'P6l. ... and no plan is linked in one');
+select tracks_test.logout();
+
+select tracks_test.ok(
+  (select count(*) = 3
+     and bool_and(prosecdef)
+     and bool_and(has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+     and not bool_or(has_function_privilege('anon', p.oid, 'EXECUTE'))
+     and bool_and(p.proconfig @> array['search_path=tracks, public'])
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'tracks'
+      and p.proname in ('record_budget_enactment', 'record_ppa_budget_adjustment', 'link_ppmp_enactment')),
+  'P6z. All three are SECURITY DEFINER with a fixed search_path, for authenticated and not anon');
+
 -- Reference data and the trail must survive the wipe; rows around the lines
 -- must exist for the wipe to have anything to refuse.
 insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks)
