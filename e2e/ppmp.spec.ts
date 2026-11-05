@@ -842,4 +842,83 @@ test.describe('procurement plans', () => {
       expect((await page.request.get(path)).status(), path).toBe(404)
     }
   })
+
+  test('the BAC opens on the plans awaiting it, and clearing the filter shows every office with its subtotal', async ({ page }) => {
+    test.setTimeout(600_000)
+    const periodId = await freshCmoPlan(page)
+
+    // The CHO's plan goes to the BAC; the CMO's stays a draft.
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    await headSubmitsOneLine(page, page.url(), { description: 'A line in the queue', unitCost: '250' })
+
+    await signIn(page, BAC_EMAIL)
+    await page.goto(`/ppmp/consolidated?period=${periodId}`)
+    await expect(page.getByRole('heading', { name: 'PPMP — all offices' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Awaiting BAC review' })).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByRole('cell', { name: new RegExp(`^${HEALTH_OFFICE} \\(`) })).toBeVisible()
+    await expect(page.getByRole('cell', { name: new RegExp(`^${MAYORS_OFFICE} \\(`) })).toHaveCount(0)
+    await expect(page.getByText('Subtotals show on the unfiltered view.')).toBeVisible()
+    await expect(page.getByText(/^Subtotal — /)).toHaveCount(0)
+    await expect(page.getByRole('cell', { name: 'All offices' })).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'All', exact: true }).click()
+    await expect(page.getByRole('cell', { name: new RegExp(`^${MAYORS_OFFICE} \\(`) })).toBeVisible()
+    await expect(page.getByRole('cell', { name: new RegExp(`^${HEALTH_OFFICE} \\(`) })).toBeVisible()
+    await expect(page.getByText(`Subtotal — ${HEALTH_OFFICE}`)).toBeVisible()
+    await expect(page.getByText(`Subtotal — ${MAYORS_OFFICE}`)).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'All offices' })).toBeVisible()
+    await expect(page.getByText('Subtotals show on the unfiltered view.')).toHaveCount(0)
+
+    const text = await page.locator('main').innerText()
+    expect(text).not.toMatch(/Annual Procurement Plan/i)
+    expect(text).not.toMatch(/\bAPP\b/)
+
+    // A row leads to its plan.
+    await page.getByRole('link', { name: new RegExp(`Open.*${HEALTH_OFFICE}`) }).first().click()
+    await page.waitForURL(/\/ppmp\/[0-9a-f-]{36}/)
+  })
+
+  test('a resubmitted plan whose corrected line still reads returned stays in the queue', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await headSubmitsOneLine(page, plan, { description: 'A line sent back', unitCost: '100' })
+
+    await signIn(page, BAC_EMAIL)
+    await page.goto(plan)
+    await decide(page, 1, 'Return for revision', 'Say which size.')
+    await page.getByRole('button', { name: 'Send back' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Send back' }).click()
+    await expect(planStands(page, 'Returned for correction')).toBeVisible({ timeout: 30_000 })
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit line' }).click()
+    const edit = page.getByRole('dialog')
+    await edit.getByLabel(/^Size/).fill('A4')
+    await edit.getByRole('button', { name: 'Save changes' }).click()
+    await expect(edit).toBeHidden({ timeout: 30_000 })
+    await decide(page, 1, 'Approve')
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+
+    // The line still reads 'returned' until the BAC decides again, so it has no
+    // pending line; the queue holds it all the same.
+    await signIn(page, BAC_EMAIL)
+    await page.goto(`/ppmp/consolidated?period=${periodId}`)
+    await expect(page.getByRole('cell', { name: new RegExp(`^${HEALTH_OFFICE} \\(`) })).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('a department account is sent away from the consolidated PPMP, and has no link to it', async ({ page }) => {
+    await signIn(page, DEPARTMENT_EMAIL)
+    await expect(page.getByRole('link', { name: 'Consolidated PPMP' })).toHaveCount(0)
+    await page.goto('/ppmp/consolidated')
+    await page.waitForURL(/\/dashboard/)
+    await signIn(page, BAC_EMAIL)
+    await expect(page.getByRole('link', { name: 'Consolidated PPMP' })).toBeVisible()
+  })
 })

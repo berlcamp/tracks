@@ -40,6 +40,11 @@ export const NAV: NavSection[] = [
     label: 'Procurement',
     items: [
       { label: 'PPMP', href: routes.ppmps, icon: 'package' },
+      // The city's plans, as the Consolidated AIP is the city's programme:
+      // closed to a department account, which has its own office's list above.
+      { label: 'Consolidated PPMP', href: routes.ppmpConsolidated, icon: 'layers',
+        roles: ['planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+          'bac_secretariat'] },
       { label: 'Enacted budget', href: routes.ppmpEnactments, icon: 'wallet',
         roles: ['budget', 'planning_admin'] },
     ],

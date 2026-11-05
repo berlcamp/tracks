@@ -409,6 +409,18 @@ export interface PpmpTotals {
   over_limit_count: number
 }
 
+/** One row of v_ppmp_period_totals: an office's figure, or the city's when is_city. */
+export interface PpmpPeriodTotals {
+  period_id: string
+  kind: 'annual' | 'supplemental'
+  fund_id: string | null
+  department_id: string | null
+  is_city: boolean
+  total: string | number
+  line_count: number
+  plan_count: number
+}
+
 export interface ProcurementMode {
   id: string
   name: string

@@ -31,3 +31,16 @@ export function bandByPpa(standing: PpmpPpaStanding[], rows: PpmpRow[]): PpmpBan
 export function ppmpUnreadCount(totals: Pick<PpmpTotals, 'bac_pending' | 'bac_returned'>): number {
   return totals.bac_pending + totals.bac_returned
 }
+
+/**
+ * A plan waits on the BAC when it is with the BAC and a line of it is unread.
+ * A draft's lines read 'pending' too, but nobody is waiting on a plan the office
+ * has not sent; and a resubmitted plan whose corrected line still reads
+ * 'returned' has no pending line at all, so `bac_pending` alone would drop it
+ * from the queue it was just sent back to.
+ */
+export function awaitsBac(
+  totals: Pick<PpmpTotals, 'status' | 'bac_pending' | 'bac_returned'>,
+): boolean {
+  return totals.status === 'submitted' && ppmpUnreadCount(totals) > 0
+}

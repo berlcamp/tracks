@@ -7,7 +7,7 @@
 import { createClient } from '@/lib/supabase/server'
 import type {
   BudgetEnactment, EnactablePpa, PpaBudgetAdjustment, Ppmp, PpmpItemRevision, PpmpPpaStanding, PpmpRow, PpmpStatus,
-  PpmpTotals, PpmpVersion, ProcurementMode,
+  PpmpPeriodTotals, PpmpTotals, PpmpVersion, ProcurementMode,
 } from '@/types/tracks'
 
 export interface PpmpTotalsFilter {
@@ -33,6 +33,22 @@ export async function listPpmpTotals(
   if (opts.status) query = query.eq('status', opts.status)
   const { data } = await query
   return (data ?? []) as PpmpTotals[]
+}
+
+/**
+ * Office subtotals and the city figure of one document, as the view states
+ * them. `fundId: null` is the annual programme: the document is the triple
+ * (period, kind, fund), and none of the three is ever left open.
+ */
+export async function listPeriodPpmpTotals(
+  periodId: string, kind: 'annual' | 'supplemental', fundId: string | null,
+): Promise<PpmpPeriodTotals[]> {
+  const supabase = await createClient()
+  let query = supabase.from('v_ppmp_period_totals').select('*')
+    .eq('period_id', periodId).eq('kind', kind)
+  query = fundId ? query.eq('fund_id', fundId) : query.is('fund_id', null)
+  const { data } = await query
+  return (data ?? []) as PpmpPeriodTotals[]
 }
 
 export interface PpmpDetail {

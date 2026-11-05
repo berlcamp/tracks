@@ -2473,6 +2473,115 @@ select tracks_test.ok(
 select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------
+-- P13. The city's plans, totalled per office.
+--   Period 2044 (approved): CMO and CHO annual plans, and a CMO plan for a
+--   statutory fund. The fund's plan is the one that must never reach the
+--   annual row.
+
+\set P44      '''60000000-0000-0000-0000-000000000044'''
+\set AIP44_CMO  '''70000000-0000-0000-0000-000000000441'''
+\set AIP44_CHO  '''70000000-0000-0000-0000-000000000442'''
+\set AIP44_FUND '''70000000-0000-0000-0000-000000000443'''
+\set PPA44_CMO  '''80000000-0000-0000-0000-0000000044a1'''
+\set PPA44_CHO  '''80000000-0000-0000-0000-0000000044a2'''
+\set PPA44_FUND '''80000000-0000-0000-0000-0000000044a3'''
+
+insert into tracks.aip_periods (id, year, title, status)
+values (:P44, 2044, 'CY 2044 Annual Investment Program', 'approved');
+insert into tracks.aips (id, period_id, department_id, kind, status) values
+  (:AIP44_CMO, :P44, 'd0000000-0000-0000-0000-000000000001', 'annual', 'accepted'),
+  (:AIP44_CHO, :P44, 'd0000000-0000-0000-0000-000000000003', 'annual', 'accepted');
+insert into tracks.aips (id, period_id, department_id, kind, fund_id, status)
+select :AIP44_FUND, :P44, 'd0000000-0000-0000-0000-000000000001', 'annual', id, 'accepted'
+  from tracks.statutory_funds order by code limit 1;
+insert into tracks.ppas (id, aip_id, department_id, row_kind, description, sort_order,
+                         amount_ps, amount_mooe, amount_fe, amount_co) values
+  (:PPA44_CMO,  :AIP44_CMO,  'd0000000-0000-0000-0000-000000000001', 'ppa', 'P13 CMO',  1, 0, 900000, 0, 0),
+  (:PPA44_CHO,  :AIP44_CHO,  'd0000000-0000-0000-0000-000000000003', 'ppa', 'P13 CHO',  1, 0, 900000, 0, 0),
+  (:PPA44_FUND, :AIP44_FUND, 'd0000000-0000-0000-0000-000000000001', 'ppa', 'P13 FUND', 1, 0, 900000, 0, 0);
+insert into tracks.ppa_reviews (ppa_id, stage, decision)
+select id, 'planning', 'approved' from tracks.ppas where aip_id in (:AIP44_CMO, :AIP44_CHO, :AIP44_FUND);
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.open_ppmp(:AIP44_CMO::uuid);
+select tracks.open_ppmp(:AIP44_CHO::uuid);
+select tracks.open_ppmp(:AIP44_FUND::uuid);
+select tracks_test.logout();
+-- CMO: two lines, 1000 and 2500.50. CHO: one line, 400. Fund: one line, 70000.
+insert into tracks.ppmp_items (ppmp_id, aip_id, ppa_id, department_id, description,
+                               procurement_type, quantity, unit, unit_cost, sort_order)
+select m.id, m.aip_id, p.id, p.department_id, v.d, 'goods', 1, 'lot', v.c, v.s
+  from (values (:AIP44_CMO::uuid,  'P13 a',  1000.00, 1),
+               (:AIP44_CMO::uuid,  'P13 b',  2500.50, 2),
+               (:AIP44_CHO::uuid,  'P13 c',   400.00, 1),
+               (:AIP44_FUND::uuid, 'P13 d', 70000.00, 1)) v(aip, d, c, s)
+  join tracks.ppmps m on m.aip_id = v.aip
+  join tracks.ppas p on p.aip_id = v.aip;
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks_test.ok(
+  (select total = 3500.50 and line_count = 2 and plan_count = 1
+     from tracks.v_ppmp_period_totals
+    where period_id = :P44 and kind = 'annual' and fund_id is null
+      and department_id = 'd0000000-0000-0000-0000-000000000001')
+  and (select total = 400 and line_count = 1 and plan_count = 1
+     from tracks.v_ppmp_period_totals
+    where period_id = :P44 and kind = 'annual' and fund_id is null
+      and department_id = 'd0000000-0000-0000-0000-000000000003'),
+  'P13a. An office''s total, lines and plans are the figures its plans hold');
+select tracks_test.ok(
+  (select count(*) = 1 from tracks.v_ppmp_period_totals
+    where period_id = :P44 and kind = 'annual' and fund_id is null and is_city)
+  and (select t.total = s.total and t.line_count = s.line_count and t.plan_count = s.plan_count
+         and t.total = 3900.50
+         and t.department_id is null
+       from tracks.v_ppmp_period_totals t,
+            lateral (select sum(total) as total, sum(line_count) as line_count,
+                            sum(plan_count) as plan_count
+                       from tracks.v_ppmp_period_totals o
+                      where o.period_id = t.period_id and o.kind = t.kind
+                        and o.fund_id is not distinct from t.fund_id
+                        and not o.is_city) s
+        where t.period_id = :P44 and t.kind = 'annual' and t.fund_id is null and t.is_city),
+  'P13a. ... and the city row of a document is one row, equal to the sum of its offices');
+select tracks_test.ok(
+  (select count(*) = 1 from tracks.v_ppmp_period_totals
+    where period_id = :P44 and fund_id is not null and is_city and total = 70000)
+  and (select count(*) = 1 from tracks.v_ppmp_period_totals
+    where period_id = :P44 and fund_id is not null and not is_city
+      and department_id = 'd0000000-0000-0000-0000-000000000001' and total = 70000),
+  'P13b. A statutory fund''s plan stands as its own document with its own city row');
+select tracks_test.ok(
+  (select total = 3500.50 from tracks.v_ppmp_period_totals
+    where period_id = :P44 and kind = 'annual' and fund_id is null
+      and department_id = 'd0000000-0000-0000-0000-000000000001')
+  and not exists (select 1 from tracks.v_ppmp_period_totals
+    where period_id = :P44 and fund_id is null and is_city and total <> 3900.50),
+  'P13b. ... and its money is absent from the annual row of the same office and period');
+select tracks_test.logout();
+
+-- The rebuild above emptied the demo year's plans, so one is planted for the
+-- control to find. The control reads as the superuser, who is not subject to
+-- the demo predicate.
+select quote_literal(a.id) as "DEMO_AIP13", quote_literal(a.period_id) as "DEMO_PERIOD13"
+  from tracks.aips a join tracks.aip_periods per on per.id = a.period_id
+ where per.is_demo and a.status = 'accepted' order by a.created_at, a.id limit 1 \gset
+insert into tracks.ppmps (aip_id) values (:DEMO_AIP13) on conflict (aip_id) do nothing;
+insert into tracks.ppmp_items (ppmp_id, aip_id, ppa_id, department_id, description,
+                               procurement_type, quantity, unit, unit_cost, sort_order)
+select m.id, m.aip_id, p.id, p.department_id, 'Demo line for P13c', 'goods', 1, 'lot', 1000, 1
+  from tracks.ppmps m join tracks.ppas p on p.aip_id = m.aip_id and p.row_kind = 'ppa'
+ where m.aip_id = :DEMO_AIP13 order by p.sort_order limit 1;
+select tracks_test.ok(
+  (select count(*) > 0 from tracks.v_ppmp_period_totals where period_id = :DEMO_PERIOD13),
+  'P13c. Control: the demo period has totals');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.set_demo_mode(false);
+select tracks_test.eq(
+  (select count(*) from tracks.v_ppmp_period_totals where period_id = :DEMO_PERIOD13), 0::bigint,
+  'P13c. With demo mode off, the demo period has no totals, city row included');
+select tracks_test.logout();
+
+-- ---------------------------------------------------------------------------
 -- P2l. MUST STAY LAST: wipes the programme.
 select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
 select tracks.delete_programme_data('DELETE');

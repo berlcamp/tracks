@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bandByPpa, ppmpUnreadCount,
+  awaitsBac, bandByPpa, ppmpUnreadCount,
 } from '@/lib/ppmp/model'
 import {
   formatConference, formatDelivery, formatMode, formatMonth,
@@ -41,6 +41,31 @@ describe('ppmpUnreadCount', () => {
   it('adds the pending and the returned counts, which the view keeps apart', () => {
     expect(ppmpUnreadCount({ bac_pending: 4, bac_returned: 2 } as PpmpTotals)).toBe(6)
     expect(ppmpUnreadCount({ bac_pending: 0, bac_returned: 0 } as PpmpTotals)).toBe(0)
+  })
+})
+
+describe('awaitsBac', () => {
+  const plan = (status: string, pending: number, returned: number) =>
+    ({ status, bac_pending: pending, bac_returned: returned } as PpmpTotals)
+
+  it('holds a submitted plan with a line the BAC has yet to decide', () => {
+    expect(awaitsBac(plan('submitted', 2, 0))).toBe(true)
+  })
+
+  it('holds a resubmitted plan whose corrected line still reads returned', () => {
+    // bac_pending is 0 here: the view keeps a corrected line as 'returned' until
+    // the BAC decides again, so counting pending alone would lose the plan.
+    expect(awaitsBac(plan('submitted', 0, 1))).toBe(true)
+  })
+
+  it('does not hold a submitted plan the BAC has read to the end', () => {
+    expect(awaitsBac(plan('submitted', 0, 0))).toBe(false)
+  })
+
+  it('does not hold a plan that is not with the BAC, whatever its lines read', () => {
+    for (const status of ['draft', 'returned', 'issued']) {
+      expect(awaitsBac(plan(status, 3, 1))).toBe(false)
+    }
   })
 })
 
