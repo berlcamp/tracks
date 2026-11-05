@@ -2443,6 +2443,35 @@ select tracks_test.ok(
   'P12a. An approved PPA stands with its AIP limit (MOOE + CO) and a latest ordinance''s figure; a heading and an unapproved PPA do not');
 select tracks_test.logout();
 
+-- P12b. Which ordinance's figure is "latest": date enacted, then when it was
+-- recorded, then id.
+insert into tracks.budget_enactments (id, period_id, ordinance_no, enacted_on) values
+  ('c0000000-0000-0000-0000-0000000012a1', :P36, 'AO-12-A', '2036-12-01'),
+  ('c0000000-0000-0000-0000-0000000012b1', :P36, 'AO-12-B', '2036-12-01');
+insert into tracks.ppa_budget_adjustments (id, enactment_id, ppa_id, enacted_limit, reason, recorded_at) values
+  ('c1000000-0000-0000-0000-0000000012a1', 'c0000000-0000-0000-0000-0000000012a1', :PPA_A, 111, 'P12b first', '2036-12-02 10:00+00');
+select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
+select tracks_test.ok(
+  (select current_limit = 111 and current_ordinance_no = 'AO-12-A'
+     from tracks.v_enactable_ppas where ppa_id = :PPA_A),
+  'P12b. A later date of enactment wins over an earlier ordinance, whenever it was recorded');
+select tracks_test.logout();
+insert into tracks.ppa_budget_adjustments (id, enactment_id, ppa_id, enacted_limit, reason, recorded_at) values
+  ('c1000000-0000-0000-0000-0000000012b1', 'c0000000-0000-0000-0000-0000000012b1', :PPA_A, 222, 'P12b second', '2036-12-02 11:00+00');
+select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
+select tracks_test.ok(
+  (select current_limit = 222 and current_ordinance_no = 'AO-12-B'
+     from tracks.v_enactable_ppas where ppa_id = :PPA_A),
+  'P12b. ... on the same date the one recorded later wins');
+select tracks_test.logout();
+insert into tracks.ppa_budget_adjustments (id, enactment_id, ppa_id, enacted_limit, reason, recorded_at) values
+  ('c1000000-0000-0000-0000-0000000012b2', 'c0000000-0000-0000-0000-0000000012b1', :PPA_A, 333, 'P12b tie', '2036-12-02 11:00+00');
+select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
+select tracks_test.ok(
+  (select current_limit = 333 from tracks.v_enactable_ppas where ppa_id = :PPA_A),
+  'P12b. ... and at the same moment the higher id wins');
+select tracks_test.logout();
+
 -- ---------------------------------------------------------------------------
 -- P2l. MUST STAY LAST: wipes the programme.
 select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);

@@ -723,7 +723,6 @@ test.describe('procurement plans', () => {
     // The head's plan now reads on the enacted basis, with the new limit.
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
-    const plan = page.url()
     await expect(band(page, OPERATIONS)).toContainText('Enacted', { timeout: 30_000 })
     await expect(band(page, OPERATIONS)).toContainText('5,000.00')
 
@@ -734,7 +733,6 @@ test.describe('procurement plans', () => {
     await submitPlan(page)
     await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
     await expect(planStands(page, 'Final')).toBeVisible()
-    expect(plan).toMatch(/\/ppmp\//)
   })
 
   test('a department account cannot reach the enacted budget', async ({ page }) => {

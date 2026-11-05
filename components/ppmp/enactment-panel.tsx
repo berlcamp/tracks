@@ -202,7 +202,7 @@ function LimitSearch({ enactment, ppas }: { enactment: BudgetEnactment; ppas: En
               <TableHead>Reference</TableHead>
               <TableHead>Description</TableHead>
               <TableHead className="text-right">AIP limit</TableHead>
-              <TableHead className="text-right">Current limit</TableHead>
+              <TableHead className="text-right">Latest enacted limit</TableHead>
               <TableHead><span className="sr-only">Set limit</span></TableHead>
             </TableRow>
           </TableHeader>
@@ -248,7 +248,10 @@ function PpaRow({ ppa, enactment, open, onOpen, onClose }: {
         <TableCell className="text-right tabular-nums">{moneyTotal(ppa.aip_limit)}</TableCell>
         <TableCell className="text-right tabular-nums">
           {ppa.current_limit === null ? '—' : (
-            <span title={ppa.current_ordinance_no ?? undefined}>{moneyTotal(ppa.current_limit)}</span>
+            <span className="flex flex-col items-end">
+              <span>{moneyTotal(ppa.current_limit)}</span>
+              <span className="text-xs text-muted-foreground">{ppa.current_ordinance_no}</span>
+            </span>
           )}
         </TableCell>
         <TableCell className="text-right">
@@ -401,8 +404,10 @@ function LinkPlans({ enactment, enactments, plans }: {
               Link {picked.size} plan{picked.size === 1 ? '' : 's'} to {enactment.ordinance_no}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Linking makes each draft&rsquo;s next submission Final. A plan under review is issued
-              as Indicative first. A plan already linked to another ordinance is moved to this one.
+              Linking makes each draft&rsquo;s next submission Final, and each returned
+              plan&rsquo;s next submission Final too. A plan under review is issued as Indicative
+              first. A plan already issued stands as printed, and its office is then prompted to
+              start an update. A plan already linked to another ordinance is moved to this one.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
