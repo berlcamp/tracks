@@ -581,12 +581,13 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   trigger function is `security invoker`: inside a definer, `current_user` is always
   the owner. An UPDATE holds the line and then waits on the plan, while the workflow
   holds the plan and touches a line only through a review's FOR KEY SHARE, which does
-  not conflict with FOR NO KEY UPDATE, so no cycle forms. **DELETE is left out on
-  purpose**: it holds the line FOR UPDATE, which does conflict, so the same lock would
-  deadlock against a head reviewing that line. A delete can still land just after a
-  submission, and the plan is then one line short of what the head signed.
+  not conflict with FOR NO KEY UPDATE, so no cycle forms. **A delete takes no plan lock**
+  (`0032`): it holds the line FOR UPDATE, which does conflict, so waiting on the plan
+  would deadlock against a head reviewing that line. It re-asks `can_edit_ppmp_item`
+  once it holds the row instead, when a committed approval is visible and a later one
+  is still waiting behind it, so it cannot remove a line the head just signed.
   `issue_ppmp` also refuses a line whose `dept_status` is not `approved`, naming it.
-  `14_ppmp.sql` P16 runs these races in two real sessions through `dblink`.
+  `14_ppmp.sql` P16 and P18 run these races in two real sessions through `dblink`.
 - **A sum cannot overflow, and one figure has a ceiling.** `programmed`, `remaining`,
   `total` and the period total are plain `numeric`, not `numeric(16,2)`, at two
   decimals because what they add is two decimals and their floor is `0.00`. A cast
@@ -835,8 +836,8 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 286 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
-npm run test:db      # 712 SQL tests against a throwaway Postgres.app database
+npm test             # 297 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
+npm run test:db      # 718 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
 npm run test:e2e     # 87 Playwright tests against the local stack (2 skip themselves on a fresh stack)

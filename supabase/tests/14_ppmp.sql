@@ -2879,6 +2879,49 @@ select tracks_test.eq(
   'P16c. ... so the head signed the figure the head read');
 
 -- ---------------------------------------------------------------------------
+-- P18. A delete started before the head's approval commits does not land after it.
+\set L45_4D '''e0000000-0000-0000-0000-000000004544'''
+\set L45_4E '''e0000000-0000-0000-0000-000000004545'''
+\set L45_4F '''e0000000-0000-0000-0000-000000004546'''
+\set L45_4G '''e0000000-0000-0000-0000-000000004547'''
+select tracks_test.add_full_line(:L45_4D::uuid, :PPA45_4::uuid);
+select tracks_test.add_full_line(:L45_4E::uuid, :PPA45_4::uuid);
+select tracks_test.add_full_line(:L45_4F::uuid, :PPA45_4::uuid);
+select tracks_test.add_full_line(:L45_4G::uuid, :PPA45_4::uuid);
+select tracks_test.reads_as(
+  format('select tracks_test.race(%L, %L, %L, %L) like %L',
+    :CMO_HEAD,
+    format($q$select tracks.review_ppmp_item(%L, 'approved')$q$, :L45_4D),
+    :CMO_ENC_AUTH,
+    format($q$delete from tracks.ppmp_items where id = %L returning id::text$q$, :L45_4D),
+    '%approved or its plan moved on%'),
+  'true', 'P18a. A delete racing the head''s approval is refused once the approval commits');
+select tracks_test.ok(
+  exists (select 1 from tracks.ppmp_items where id = :L45_4D),
+  'P18a. ... so the line the head signed is still in the plan');
+select tracks_test.reads_as(
+  format('select tracks_test.race(%L, %L, %L, %L)',
+    :CMO_HEAD,
+    format($q$select tracks.review_ppmp_item(%L, 'approved')$q$, :L45_4E),
+    :CMO_ENC_AUTH,
+    format($q$delete from tracks.ppmp_items where id = %L returning id::text$q$, :L45_4F)),
+  'ok', 'P18b. A delete beside the head''s approval of ANOTHER line goes through');
+select tracks_test.ok(
+  not exists (select 1 from tracks.ppmp_items where id = :L45_4F),
+  'P18b. ... and the line is gone');
+select tracks_test.ok(
+  (select tracks_test.race(
+     :CMO_ENC_AUTH,
+     format($q$delete from tracks.ppmp_items where id = %L$q$, :L45_4G),
+     :CMO_HEAD,
+     format($q$select (tracks.review_ppmp_item(%L, 'approved')).decision$q$, :L45_4G))) not like '%deadlock%',
+  'P18c. A head approving a line mid-delete waits, with no deadlock');
+select tracks_test.ok(
+  not exists (select 1 from tracks.ppmp_items where id = :L45_4G)
+  and not exists (select 1 from tracks.ppmp_item_reviews where item_id = :L45_4G),
+  'P18c. ... and the delete stands, with no approval of a line that is gone');
+
+-- ---------------------------------------------------------------------------
 -- P17. A refusal at submission says which line.
 \set L45_5A '''e0000000-0000-0000-0000-000000004551'''
 \set L45_5B '''e0000000-0000-0000-0000-000000004552'''
