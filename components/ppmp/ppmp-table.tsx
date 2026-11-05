@@ -1,9 +1,13 @@
+import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { PPMP_STATUS_LABELS } from '@/lib/auth/permissions'
 import { moneyTotal } from '@/lib/format'
+import { routes } from '@/lib/routes'
 import type { PpmpStage, PpmpTotals } from '@/types/tracks'
 
 export interface PpmpListRow extends PpmpTotals {
@@ -12,7 +16,7 @@ export interface PpmpListRow extends PpmpTotals {
   document: string
 }
 
-const STAGE_LABELS: Record<PpmpStage, string> = {
+export const STAGE_LABELS: Record<PpmpStage, string> = {
   indicative: 'Indicative',
   final: 'Final',
 }
@@ -39,12 +43,13 @@ export function PpmpTable({ rows, emptyMessage }: {
             <TableHead className="text-right">Lines</TableHead>
             <TableHead className="text-right">Total</TableHead>
             <TableHead className="text-right">Over limit</TableHead>
+            <TableHead><span className="sr-only">Open</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={8} className="py-14 text-center text-muted-foreground">
+              <TableCell colSpan={9} className="py-14 text-center text-muted-foreground">
                 {emptyMessage}
               </TableCell>
             </TableRow>
@@ -66,6 +71,13 @@ export function PpmpTable({ rows, emptyMessage }: {
                 {row.over_limit_count > 0 ? (
                   <Badge variant="destructive">{row.over_limit_count}</Badge>
                 ) : '—'}
+              </TableCell>
+              <TableCell>
+                <Button asChild size="sm" variant="ghost">
+                  <Link href={routes.ppmp(row.ppmp_id) as never}>
+                    Open <ArrowRight className="size-4" />
+                  </Link>
+                </Button>
               </TableCell>
             </TableRow>
           ))}

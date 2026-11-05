@@ -6,8 +6,8 @@
 
 import { createClient } from '@/lib/supabase/server'
 import type {
-  BudgetEnactment, Ppmp, PpmpPpaStanding, PpmpRow, PpmpStatus, PpmpTotals,
-  PpmpVersion, ProcurementMode,
+  BudgetEnactment, Ppmp, PpmpItemRevision, PpmpPpaStanding, PpmpRow, PpmpStatus,
+  PpmpTotals, PpmpVersion, ProcurementMode,
 } from '@/types/tracks'
 
 export interface PpmpTotalsFilter {
@@ -77,6 +77,21 @@ export async function getPpmpVersion(
     .from('ppmp_versions').select('*').eq('ppmp_id', id).eq('version_no', versionNo)
     .maybeSingle<PpmpVersion>()
   return data
+}
+
+/** One line's trail, newest first. Read on open, not with the grid: most are never asked for. */
+export async function getPpmpItemHistory(itemId: string): Promise<PpmpItemRevision[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('ppmp_item_revisions').select('*, changer:profiles(full_name)')
+    .eq('item_id', itemId)
+    .order('changed_at', { ascending: false })
+    .order('id', { ascending: false })
+  type Row = PpmpItemRevision & { changer: { full_name: string | null } | null }
+  return ((data ?? []) as unknown as Row[]).map(({ changer, ...revision }) => ({
+    ...revision,
+    changed_by_name: changer?.full_name ?? null,
+  }))
 }
 
 /** Active modes by default; the settings screen asks for every one. */

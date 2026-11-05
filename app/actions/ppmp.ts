@@ -5,11 +5,13 @@ import { createClient } from '@/lib/supabase/server'
 import { requireSession } from '@/lib/auth/session'
 import { staleOfficeMessage } from '@/lib/auth/stale-office'
 import { routes } from '@/lib/routes'
+import { getPpmpItemHistory } from '@/lib/data/ppmp'
 import { fail, type ActionResult } from './types'
 import {
   addPpmpItemSchema, adjustmentSchema, enactmentSchema, ppmpReviewSchema,
   ppmpSchema, procurementModeSchema, reasonSchema, type PpmpInput,
 } from '@/lib/validations/ppmp'
+import type { PpmpItemRevision } from '@/types/tracks'
 import { z } from 'zod'
 
 /**
@@ -179,6 +181,16 @@ export async function withdrawPpmpApproval(
 
     touch(ppmpId)
     return { ok: true, data: undefined }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/** Readable by anyone provisioned: the office whose figure changed reads who changed it. */
+export async function ppmpItemHistory(itemId: string): Promise<ActionResult<PpmpItemRevision[]>> {
+  try {
+    await requireSession()
+    return { ok: true, data: await getPpmpItemHistory(z.uuid().parse(itemId)) }
   } catch (error) {
     return fail(error)
   }

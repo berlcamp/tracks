@@ -124,7 +124,9 @@ export function headlineOf(revision: PpaRevision): string {
  * and the name is null if the account has since been removed — both say so
  * rather than guessing.
  */
-export function actorOf(revision: PpaRevision): { name: string; capacity: string | null } {
+export function actorOf(
+  revision: Pick<PpaRevision, 'changed_by_name' | 'changed_role'>,
+): { name: string; capacity: string | null } {
   return {
     name: revision.changed_by_name ?? 'Account no longer on record',
     capacity: revision.changed_role ? ROLE_LABELS[revision.changed_role] ?? null : null,

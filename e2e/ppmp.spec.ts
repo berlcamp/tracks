@@ -1,7 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
-import { BUDGET_EMAIL, OTHER_DEPARTMENT_EMAIL, signIn } from './helpers'
+import {
+  BAC_EMAIL, BUDGET_EMAIL, DEPARTMENT_EMAIL, OTHER_DEPARTMENT_EMAIL, signIn,
+} from './helpers'
 
 const BANNER = 'Demo mode is on.'
+const ENCODER_EMAIL = 'cmo.encoder@tracks.local'
+const TWO_OFFICES_EMAIL = 'two.offices@tracks.local'
+const MAYORS_OFFICE = "City Mayor's Office"
+const HEALTH_OFFICE = 'City Health Office'
+const OPERATIONS = 'Maintenance and Other Operating Requirements'
 
 /**
  * Turns the demo year on and returns its id. With `reset` the year is seeded
@@ -29,6 +36,124 @@ async function enterDemo(page: Page, opts: { reset?: boolean } = {}): Promise<st
   await page.getByRole('link', { name: 'Open it' }).click()
   await page.waitForURL(/period=/)
   return new URL(page.url()).searchParams.get('period')!
+}
+
+/**
+ * The seeded CMO document is a draft, so it has no plan and cannot have one. It
+ * is taken the whole way here through the same screens the office uses: the
+ * head reads every row and submits, City Planning reads every row and accepts.
+ * Each row is read from a fresh menu because the page revalidates under it.
+ */
+async function approveEveryRow(page: Page): Promise<void> {
+  const rows = await page.getByRole('button', { name: /^Actions for item \d+$/ }).count()
+  expect(rows).toBeGreaterThan(0)
+  for (let n = 0; n < rows; n += 1) {
+    await page.getByRole('button', { name: /^Actions for item \d+$/ }).nth(n).click()
+    await page.getByRole('menuitem', { name: /^Approve/ }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Approve' }).click()
+    await expect(dialog).toBeHidden({ timeout: 30_000 })
+    await expect(page.getByText(`${n + 1} of ${rows} rows approved`)).toBeVisible({ timeout: 30_000 })
+  }
+}
+
+/** Opens encoding for whatever accepted document has no plan yet. Idempotent. */
+async function openPlans(page: Page, periodId: string): Promise<void> {
+  await signIn(page)
+  await page.goto(`/consolidated?period=${periodId}`)
+  await expect(page.getByRole('heading', { name: 'Consolidated AIP' })).toBeVisible()
+  const open = page.getByRole('button', { name: /Open PPMP/ })
+  if (await open.count() > 0) {
+    await open.click()
+    await expect(page.getByText(/Opened \d+ plans?\./)).toBeVisible({ timeout: 30_000 })
+  }
+}
+
+/** A fresh demo year with the CMO's AIP accepted and every accepted plan open. */
+async function freshCmoPlan(page: Page): Promise<string> {
+  const periodId = await enterDemo(page, { reset: true })
+
+  await signIn(page, DEPARTMENT_EMAIL)
+  await page.goto(`/aip?period=${periodId}`)
+  await page.getByRole('link', { name: 'Open', exact: true }).first().click()
+  await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
+  const aipUrl = page.url()
+  await approveEveryRow(page)
+  await page.getByRole('button', { name: 'Submit to City Planning' }).click()
+  await expect(page.getByText('Submitted to the City Planning Office.')).toBeVisible({ timeout: 30_000 })
+
+  await signIn(page)
+  await page.goto(aipUrl)
+  await approveEveryRow(page)
+  await page.getByRole('button', { name: 'Accept' }).click()
+  await expect(page.getByText('Accepted into the consolidated AIP.')).toBeVisible({ timeout: 30_000 })
+
+  await openPlans(page, periodId)
+  return periodId
+}
+
+/** A fresh demo year with the CHO's plan open: its AIP is accepted in the seed. */
+async function freshChoPlan(page: Page): Promise<string> {
+  const periodId = await enterDemo(page, { reset: true })
+  await openPlans(page, periodId)
+  return periodId
+}
+
+/** Goes from the list to one office's plan, the way a reader does. */
+async function openPlan(page: Page, periodId: string, office: string): Promise<void> {
+  await page.goto(`/ppmp?period=${periodId}`)
+  await page.locator('tbody tr').filter({ hasText: office })
+    .getByRole('link', { name: 'Open', exact: true }).first().click()
+  await page.waitForURL(/\/ppmp\/[0-9a-f-]{36}/)
+}
+
+/** One of the facts in the header: the number, the stage, the status. */
+function planStands(page: Page, fact: string) {
+  return page.getByLabel('Where this plan stands').getByText(fact, { exact: true })
+}
+
+function band(page: Page, description: string) {
+  return page.locator('tbody tr').filter({ hasText: description }).first()
+}
+
+/** Fills the fields submit_ppmp asks of a procurement line. */
+async function addCompleteLine(
+  page: Page, ppa: string,
+  line: { description: string; quantity: string; unitCost: string },
+): Promise<void> {
+  await band(page, ppa).getByRole('button', { name: 'Add line' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(/^General description/).fill(line.description)
+  await dialog.getByLabel(/^Quantity/).fill(line.quantity)
+  await dialog.getByLabel(/^Unit of measure/).fill('pcs')
+  await dialog.getByLabel(/^Mode of procurement/).click()
+  await page.getByRole('option', { name: 'Small Value Procurement' }).click()
+  await dialog.getByLabel(/^Pre-procurement conference/).click()
+  await page.getByRole('option', { name: 'No', exact: true }).click()
+  await dialog.getByLabel(/^Start of procurement/).fill('2025-02')
+  await dialog.getByLabel(/^End of procurement/).fill('2025-03')
+  await dialog.getByLabel(/^Delivery from/).fill('2025-04')
+  await dialog.getByLabel(/^Unit cost/).fill(line.unitCost)
+  await dialog.getByLabel(/^Market Scoping Checklist attached/).check()
+  await dialog.getByRole('button', { name: 'Add line' }).click()
+  await expect(dialog).toBeHidden({ timeout: 30_000 })
+}
+
+/** Decides on line n from its menu. Remarks are optional on an approval. */
+async function decide(
+  page: Page, lineNo: number, decision: 'Approve' | 'Return for revision', remarks?: string,
+): Promise<void> {
+  await page.getByRole('button', { name: `Actions for line ${lineNo}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: decision }).click()
+  const dialog = page.getByRole('dialog')
+  if (remarks) await dialog.getByLabel(/^Remarks/).fill(remarks)
+  await dialog.getByRole('button', { name: decision }).click()
+  await expect(dialog).toBeHidden({ timeout: 30_000 })
+}
+
+async function submitPlan(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Submit to BAC' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Submit to BAC' }).click()
 }
 
 test.describe('procurement plans', () => {
@@ -119,5 +244,215 @@ test.describe('procurement plans', () => {
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
     await expect(page.getByRole('cell', { name })).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('a plan goes from the encoder to the head to the BAC and is issued', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshCmoPlan(page)
+
+    // The encoder adds a line, and the band's figure is the view's after saving.
+    await signIn(page, ENCODER_EMAIL)
+    await openPlan(page, periodId, MAYORS_OFFICE)
+    await expect(band(page, OPERATIONS)).toContainText('Programmed 0.00')
+    await addCompleteLine(page, OPERATIONS, {
+      description: 'Bond paper, for the office', quantity: '100', unitCost: '150.50',
+    })
+    await expect(band(page, OPERATIONS)).toContainText('Programmed 15,050.00', { timeout: 30_000 })
+    const plan = page.url()
+
+    // The head reads it and signs for it.
+    await signIn(page, DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await expect(page.getByRole('row').filter({ hasText: 'Bond paper, for the office' })).toBeVisible()
+    await decide(page, 1, 'Approve')
+    await page.getByRole('button', { name: 'Submit to BAC' }).click()
+    const confirm = page.getByRole('alertdialog')
+    await expect(confirm).toContainText('1 line')
+    await expect(confirm).toContainText('15,050.00')
+    await confirm.getByRole('button', { name: 'Submit to BAC' }).click()
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+
+    // The submission lock: the encoder keeps the trail and loses the pen.
+    await signIn(page, ENCODER_EMAIL)
+    await page.goto(plan)
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: 'History' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Edit line' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // The BAC reads, marks, and only then sends it back.
+    await signIn(page, BAC_EMAIL)
+    await page.goto(plan)
+    await decide(page, 1, 'Return for revision', 'State the paper size and weight.')
+    await page.getByRole('button', { name: 'Send back' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Send back' }).click()
+    await expect(planStands(page, 'Returned for correction')).toBeVisible({ timeout: 30_000 })
+
+    // The head sees why, corrects it, reads it again and resubmits.
+    await signIn(page, DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await expect(page.getByText('State the paper size and weight.')).toBeVisible()
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit line' }).click()
+    const edit = page.getByRole('dialog')
+    await edit.getByLabel(/^Size/).fill('A4, 80 gsm')
+    await edit.getByRole('button', { name: 'Save changes' }).click()
+    await expect(edit).toBeHidden({ timeout: 30_000 })
+    await expect(page.getByRole('row').filter({ hasText: 'A4, 80 gsm' })).toBeVisible({ timeout: 30_000 })
+    await decide(page, 1, 'Approve')
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+
+    // The BAC approves and issues. The header reads as the form will.
+    await signIn(page, BAC_EMAIL)
+    await page.goto(plan)
+    await decide(page, 1, 'Approve')
+    await page.getByRole('button', { name: 'Issue' }).click()
+    const issue = page.getByRole('alertdialog')
+    await expect(issue).toContainText('1 line')
+    await issue.getByRole('button', { name: 'Issue' }).click()
+    await expect(planStands(page, 'Issued')).toBeVisible({ timeout: 30_000 })
+    await expect(planStands(page, 'No. 1')).toBeVisible()
+    await expect(planStands(page, 'Indicative')).toBeVisible()
+
+    // The trail names what was done to the line, in the form's own words.
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'History' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Quantity and size (3)', { timeout: 30_000 })
+  })
+
+  test('a tab left on the old office is told to switch back', async ({ page, context }) => {
+    test.setTimeout(300_000)
+    const periodId = await freshCmoPlan(page)
+
+    // Tab A opens the CMO's plan while working as the CMO…
+    await signIn(page, TWO_OFFICES_EMAIL)
+    await openPlan(page, periodId, MAYORS_OFFICE)
+
+    // …tab B switches to the CHO…
+    const other = await context.newPage()
+    await other.goto('/dashboard')
+    const switcher = other.getByRole('button', { name: /^Working as .*Switch office$/ })
+    await switcher.click()
+    await other.getByRole('menuitem', { name: new RegExp(HEALTH_OFFICE) }).click()
+    await expect(switcher).toContainText('CHO · Department Head')
+    await other.close()
+
+    // …and tab A, still showing the CMO, tries to save a line.
+    await band(page, OPERATIONS).getByRole('button', { name: 'Add line' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(/^General description/).fill('A stale tab line')
+    await dialog.getByLabel(/^Quantity/).fill('1')
+    await dialog.getByLabel(/^Unit of measure/).fill('lot')
+    await dialog.getByLabel(/^Unit cost/).fill('10')
+    await dialog.getByRole('button', { name: 'Add line' }).click()
+    await expect(dialog).toContainText('Switch back to CMO', { timeout: 30_000 })
+  })
+
+  test('a plan over its limit cannot be submitted, and the refusal names the PPA', async ({ page }) => {
+    test.setTimeout(240_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    await addCompleteLine(page, OPERATIONS, {
+      description: 'Far more than the limit', quantity: '1', unitCost: '999999999',
+    })
+
+    // An overage is shown and allowed while encoding…
+    await expect(band(page, OPERATIONS)).toContainText('Over limit by', { timeout: 30_000 })
+
+    // …and refused at submission, naming the PPA.
+    await decide(page, 1, 'Approve')
+    await submitPlan(page)
+    await expect(page.getByRole('alertdialog')).toContainText('Lines exceed the limit on', { timeout: 30_000 })
+    await expect(page.getByRole('alertdialog')).toContainText(/1000-000-2-1-01-\d{3}-002 \(programmed 999999999\.00, limit /)
+    await expect(planStands(page, 'Draft')).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('a line by administration takes no mode and no procurement months', async ({ page }) => {
+    test.setTimeout(180_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    await band(page, OPERATIONS).getByRole('button', { name: 'Add line' }).click()
+    const dialog = page.getByRole('dialog')
+
+    const mode = dialog.getByLabel(/^Mode of procurement/)
+    const conference = dialog.getByLabel(/^Pre-procurement conference/)
+    const start = dialog.getByLabel(/^Start of procurement/)
+    const end = dialog.getByLabel(/^End of procurement/)
+    await expect(mode).toBeEnabled()
+    await expect(start).toBeEnabled()
+
+    await dialog.getByRole('switch', { name: /By administration/ }).click()
+    await expect(mode).toBeDisabled()
+    await expect(conference).toBeDisabled()
+    await expect(start).toBeDisabled()
+    await expect(end).toBeDisabled()
+    // Delivery still happens, so its months stay open.
+    await expect(dialog.getByLabel(/^Delivery from/)).toBeEnabled()
+
+    await dialog.getByRole('switch', { name: /By administration/ }).click()
+    await expect(mode).toBeEnabled()
+    await expect(start).toBeEnabled()
+  })
+
+  test('a new line starts from the one before it, and lands where it was asked', async ({ page }) => {
+    test.setTimeout(240_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+
+    // The first line under a PPA takes column (7) from the PPA.
+    await band(page, OPERATIONS).getByRole('button', { name: 'Add line' }).click()
+    await expect(page.getByRole('dialog').getByLabel(/^Source of funds/)).toHaveValue('GF')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+
+    await addCompleteLine(page, OPERATIONS, { description: 'First line', quantity: '1', unitCost: '10' })
+    await expect(page.getByRole('row').filter({ hasText: 'First line' })).toBeVisible({ timeout: 30_000 })
+    await addCompleteLine(page, OPERATIONS, { description: 'Last line', quantity: '1', unitCost: '10' })
+    await expect(page.getByRole('row').filter({ hasText: 'Last line' })).toBeVisible({ timeout: 30_000 })
+
+    // Between the two: the schedule and funds come over, the quantity does not.
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add line below' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel(/^Start of procurement/)).toHaveValue('2025-02')
+    await expect(dialog.getByLabel(/^Delivery from/)).toHaveValue('2025-04')
+    await expect(dialog.getByLabel(/^Mode of procurement/)).toContainText('Small Value Procurement')
+    await expect(dialog.getByLabel(/^Source of funds/)).toHaveValue('GF')
+    await expect(dialog.getByLabel(/^Quantity/)).toHaveValue('')
+    await dialog.getByLabel(/^General description/).fill('Middle line')
+    await dialog.getByLabel(/^Quantity/).fill('1')
+    await dialog.getByLabel(/^Unit of measure/).fill('lot')
+    await dialog.getByLabel(/^Unit cost/).fill('10')
+    await dialog.getByRole('button', { name: 'Add line' }).click()
+    await expect(dialog).toBeHidden({ timeout: 30_000 })
+
+    const lines = page.locator('tbody tr').filter({ hasText: /(First|Middle|Last) line/ })
+    await expect(lines).toHaveCount(3, { timeout: 30_000 })
+    await expect(lines.nth(0)).toContainText('First line')
+    await expect(lines.nth(1)).toContainText('Middle line')
+    await expect(lines.nth(2)).toContainText('Last line')
+  })
+
+  test('a plan that cannot be read is not found, a hidden demo plan included', async ({ page }) => {
+    test.setTimeout(180_000)
+    const periodId = await freshChoPlan(page)
+    await signIn(page)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+
+    expect((await page.goto('/ppmp/00000000-0000-4000-8000-000000000000'))?.status()).toBe(404)
+
+    await page.goto('/settings')
+    await page.getByRole('tab', { name: 'Demo' }).click()
+    const toggle = page.getByRole('switch', { name: 'Demo mode' })
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('data-state', 'unchecked', { timeout: 60_000 })
+    await expect.poll(async () => (await page.goto(plan))?.status(), { timeout: 30_000 }).toBe(404)
   })
 })

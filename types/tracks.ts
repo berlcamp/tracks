@@ -426,6 +426,24 @@ export interface BudgetEnactment {
   recorded_at: string
 }
 
+/**
+ * A row of tracks.ppmp_item_revisions with the changer's name read beside it. The
+ * name is null if the account has since been removed; the entry stands without it.
+ */
+export interface PpmpItemRevision {
+  id: number
+  item_id: string
+  ppmp_id: string
+  action: 'create' | 'update' | 'delete'
+  changed_fields: string[]
+  old_values: Record<string, unknown> | null
+  new_values: Record<string, unknown> | null
+  changed_by: string | null
+  changed_by_name: string | null
+  changed_role: UserRole | null
+  changed_at: string
+}
+
 /** An issued plan, frozen as values. `snapshot.rows` are the lines as printed. */
 export interface PpmpVersion {
   id: string
