@@ -531,12 +531,15 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   `return_ppmp` then sends it back once, with a department `withdrawn` on each
   returned line to unfreeze it. Several faults cost one correction cycle.
   `recall_ppmp` is the head's own way back to draft, with a reason, audited.
-- **The BAC's queue counts a corrected line as unread.** A corrected line still
-  reads `returned` until the BAC decides again, and `v_ppmp_totals.bac_pending`
-  leaves such a line out, so a plan resubmitted with only corrected lines has no
-  pending line at all and would drop out of the queue it was just sent back to.
-  `ppmpUnreadCount()` and `awaitsBac()` in `lib/ppmp/model.ts` add `bac_pending`
-  and `bac_returned`, on a `submitted` plan. Those are counts, never pesos.
+- **A submitted plan is in the BAC's queue, whatever its lines read.** `awaitsBac()`
+  in `lib/ppmp/model.ts` is `status === 'submitted'`, because only the BAC can issue
+  it or send it back. Counting unread lines lost three plans that still needed that:
+  an update resubmitted unchanged, whose lines keep their approvals; a plan whose
+  only returned line was deleted; and one read to the end and not yet issued. The
+  unread figure is shown beside the plan and decides nothing about the queue.
+  `ppmpUnreadCount()` adds `bac_pending` and `bac_returned`, because a corrected line
+  still reads `returned` until the BAC decides again and `bac_pending` leaves it out.
+  Those are counts, never pesos.
 - **The stage is stamped at submission**, because that is when the form's box is
   a fact: `final` if an enactment is linked at that moment, otherwise
   `indicative`. An ordinance linked during review leaves that version Indicative;
@@ -568,6 +571,40 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   would be held to, because that screen is read before anything is linked. A plan
   linked to an earlier ordinance is held to what stood by then, and that figure is
   `v_ppmp_ppa_standing`'s. The two can differ on purpose; hence the label.
+- **A write is judged again after it has waited for the plan** (`0031`). The policies'
+  stable functions read the statement's snapshot, so an insert begun before
+  `submit_ppmp` committed passed on what it saw and landed in the submitted plan, and
+  an update begun before a head's approval committed changed the figure being signed.
+  `ppmp_items_before_write` now takes FOR SHARE on the plan and asks
+  `can_modify_ppmp_structure` and `can_edit_ppmp_item` again, for a write made as
+  `authenticated` only; the demo seed runs as the owner and passes. That is why the
+  trigger function is `security invoker`: inside a definer, `current_user` is always
+  the owner. An UPDATE holds the line and then waits on the plan, while the workflow
+  holds the plan and touches a line only through a review's FOR KEY SHARE, which does
+  not conflict with FOR NO KEY UPDATE, so no cycle forms. **DELETE is left out on
+  purpose**: it holds the line FOR UPDATE, which does conflict, so the same lock would
+  deadlock against a head reviewing that line. A delete can still land just after a
+  submission, and the plan is then one line short of what the head signed.
+  `issue_ppmp` also refuses a line whose `dept_status` is not `approved`, naming it.
+  `14_ppmp.sql` P16 runs these races in two real sessions through `dblink`.
+- **A sum cannot overflow, and one figure has a ceiling.** `programmed`, `remaining`,
+  `total` and the period total are plain `numeric`, not `numeric(16,2)`, at two
+  decimals because what they add is two decimals and their floor is `0.00`. A cast
+  there let two lines raise "numeric field overflow" for every reader of the period,
+  which blanked every PPMP screen of the year and hid the lines from whoever had to
+  delete them. A line's `amount` and an enacted limit are capped at ₱1,000,000,000,000
+  (`ppmp_items_amount_cap`, `ppa_budget_adjustments_limit_cap`), which no LGU's budget
+  comes near. Zod states the ceiling on each typed figure and
+  `lib/ppmp/refusals.ts` puts the product's refusal into a sentence.
+  `listPpmpTotals`, `listPeriodPpmpTotals` and `getPpmpDetail` throw on a read error,
+  so a failure is never shown as "no plans"; a malformed id is still not found.
+- **A refusal at submission says which line.** The incomplete-lines and
+  basis-of-change refusals carry `(line no. 2, 3)`, the numbers the form prints.
+- **Deleting a PPA states the real route.** It can only happen on a reopened AIP,
+  which freezes the plan, so "remove the lines first" could not be done from there:
+  approve the row, accept the AIP again, recall the plan or start an update, withdraw
+  and delete the lines, reopen, delete. A PPA with an enacted limit on record cannot be
+  deleted at all, because adjustments are append-only, and the screen says so.
 - **New tables have RLS enabled without `force`.** A forced table holds its own
   owner to its policies. That is the trap of the older tables: `test:db` runs as a
   superuser and cannot see it. It does not make the new RPCs independent of the
@@ -582,9 +619,11 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   is still governed by grants and policies either way.
 - **An issued version is a snapshot.** `issue_ppmp` writes `ppmp_versions.snapshot`
   in the same transaction as the status, with no UPDATE or DELETE for anyone.
-  Reprinting No. 1 after No. 2 exists gives the original. A reprint reads only
-  the snapshot, so a mode renamed or a line edited since is not in it, with two
-  exceptions that are not plan content: the LGU letterhead comes from
+  Reprinting No. 1 after No. 2 exists gives the original. A plan standing `issued`
+  prints from its own snapshot through the main Export button too (`versionToPrint`),
+  so the button and the reprint cannot give two documents under one filename. A
+  reprint reads only the snapshot, so a mode renamed or a line edited since is not
+  in it, with two exceptions that are not plan content: the LGU letterhead comes from
   `lgu_settings` and the office code in the filename from `departments`, because
   the snapshot holds neither. `ppmp_item_revisions` is the field-level trail,
   written by trigger, its `item_id` deliberately not a foreign key.
