@@ -53,12 +53,20 @@ const OPAQUE_FIELDS = new Set(['mode_id', 'ppa_id', 'created_by'])
 
 const BLANK = '—'
 
+/**
+ * Every mode by id, inactive ones included: the trail reads what a line once had,
+ * and a mode deactivated since is still the mode it had. A mode is never deleted,
+ * so an id with no name here means the map was not passed; it then reads as set.
+ */
+export type ModeNames = Record<string, string>
+
 export function ppmpFieldLabel(field: string): string {
   return FIELD_LABELS[field] ?? field
 }
 
-function formatValue(field: string, value: unknown): string {
+function formatValue(field: string, value: unknown, modeNames: ModeNames): string {
   if (value === null || value === undefined || value === '') return BLANK
+  if (field === 'mode_id') return modeNames[String(value)] ?? 'set'
   if (OPAQUE_FIELDS.has(field)) return 'set'
   if (MONEY_FIELDS.has(field)) return moneyTotal(value as number | string)
   if (MONTH_FIELDS.has(field)) return formatMonth(String(value))
@@ -76,7 +84,9 @@ function formatValue(field: string, value: unknown): string {
  * A revision whose only changed column is `sort_order` is a line that moved:
  * reporting those as changes would bury the one edit that mattered.
  */
-export function describePpmpRevision(revision: PpmpItemRevision): string {
+export function describePpmpRevision(
+  revision: PpmpItemRevision, modeNames: ModeNames = {},
+): string {
   if (revision.action === 'create') return 'Line added'
   if (revision.action === 'delete') return 'Line deleted'
 
@@ -85,8 +95,8 @@ export function describePpmpRevision(revision: PpmpItemRevision): string {
 
   return fields
     .map((field) => {
-      const from = formatValue(field, revision.old_values?.[field])
-      const to = formatValue(field, revision.new_values?.[field])
+      const from = formatValue(field, revision.old_values?.[field], modeNames)
+      const to = formatValue(field, revision.new_values?.[field], modeNames)
       return `${ppmpFieldLabel(field)}: ${from} → ${to}`
     })
     .join('; ')

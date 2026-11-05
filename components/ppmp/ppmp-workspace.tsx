@@ -81,6 +81,8 @@ export function PpmpWorkspace({
   const [pending, startTransition] = useTransition()
 
   const bands = useMemo(() => bandByPpa(standing, rows), [standing, rows])
+  const modeNames = useMemo(
+    () => Object.fromEntries(modes.map((mode) => [mode.id, mode.name])), [modes])
 
   const lineCount = totals?.line_count ?? rows.length
   const total = moneyTotal(totals?.total ?? 0)
@@ -317,7 +319,8 @@ export function PpmpWorkspace({
       />
       <PpmpReviewDialog row={reviewing} decision={decision} open={reviewOpen}
                         onOpenChange={setReviewOpen} />
-      <PpmpItemHistoryDialog row={history} open={historyOpen} onOpenChange={setHistoryOpen} />
+      <PpmpItemHistoryDialog row={history} modeNames={modeNames} open={historyOpen}
+                             onOpenChange={setHistoryOpen} />
       <PpmpReasonDialog request={reason} onClose={() => setReason(null)} />
 
       <AlertDialog open={confirm !== null}

@@ -2,9 +2,29 @@
 // jsonb; everything that turns that into a sentence is asserted here rather than
 // eyeballed in a dialog.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { getPpmpItemHistory } from '@/lib/data/ppmp'
 import { describePpmpRevision, ppmpFieldLabel } from '@/lib/ppmp/history'
 import type { PpmpItemRevision } from '@/types/tracks'
+
+// The read's result, as PostgREST would hand it back at the end of the chain.
+const read = vi.hoisted(() => ({
+  result: { data: null, error: null } as { data: unknown; error: { message: string } | null },
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => {
+    // Thenable like a PostgREST builder, so it is handed over wrapped: returned
+    // bare from this async function it would be awaited away here.
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      then: (resolve: (value: unknown) => void) => resolve(read.result),
+    }
+    return { from: () => chain }
+  },
+}))
 
 function rev(overrides: Partial<PpmpItemRevision> = {}): PpmpItemRevision {
   return {
@@ -79,6 +99,35 @@ describe('describePpmpRevision', () => {
     expect(text).not.toContain('7f0c2a3e')
   })
 
+  it('names the mode on either side when it is given the names', () => {
+    const before = '7f0c2a3e-0000-4000-8000-000000000000'
+    const after = '7f0c2a3e-0000-4000-8000-000000000001'
+    const text = describePpmpRevision(rev({
+      changed_fields: ['mode_id'],
+      old_values: { mode_id: before },
+      new_values: { mode_id: after },
+    }), { [before]: 'Direct Contracting', [after]: 'Small Value Procurement' })
+    expect(text).toBe('Mode of procurement (4): Direct Contracting → Small Value Procurement')
+  })
+
+  it('reads a mode being chosen or cleared as a dash on the empty side', () => {
+    const mode = '7f0c2a3e-0000-4000-8000-000000000000'
+    expect(describePpmpRevision(rev({
+      changed_fields: ['mode_id'],
+      old_values: { mode_id: null },
+      new_values: { mode_id: mode },
+    }), { [mode]: 'Repeat Order' })).toBe('Mode of procurement (4): — → Repeat Order')
+  })
+
+  it('still says a mode changed when it has no name for the id', () => {
+    const text = describePpmpRevision(rev({
+      changed_fields: ['mode_id'],
+      old_values: { mode_id: 'a' },
+      new_values: { mode_id: 'b' },
+    }), {})
+    expect(text).toBe('Mode of procurement (4): set → set')
+  })
+
   it('shows a field it does not know under its own name, rather than hiding it', () => {
     expect(describePpmpRevision(rev({
       changed_fields: ['new_column'],
@@ -90,5 +139,22 @@ describe('describePpmpRevision', () => {
   it('reads an added and a deleted line as such', () => {
     expect(describePpmpRevision(rev({ action: 'create' }))).toBe('Line added')
     expect(describePpmpRevision(rev({ action: 'delete' }))).toBe('Line deleted')
+  })
+})
+
+describe('getPpmpItemHistory', () => {
+  it('throws on a failed read, which must not pass for an empty trail', async () => {
+    read.result = { data: null, error: { message: 'permission denied' } }
+    await expect(getPpmpItemHistory('item-1')).rejects.toThrow('permission denied')
+  })
+
+  it('puts the name of whoever made the change beside the entry', async () => {
+    read.result = {
+      data: [{ ...rev(), changed_by_name: undefined, changer: { full_name: 'Elena Encoder' } }],
+      error: null,
+    }
+    const [entry] = await getPpmpItemHistory('item-1')
+    expect(entry?.changed_by_name).toBe('Elena Encoder')
+    expect(entry).not.toHaveProperty('changer')
   })
 })

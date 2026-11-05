@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dialog'
 import { ppmpItemHistory } from '@/app/actions/ppmp'
 import { actorOf } from '@/lib/aip/history'
-import { describePpmpRevision } from '@/lib/ppmp/history'
+import { describePpmpRevision, type ModeNames } from '@/lib/ppmp/history'
 import type { PpmpItemRevision, PpmpRow } from '@/types/tracks'
 
 /**
@@ -16,8 +16,9 @@ import type { PpmpItemRevision, PpmpRow } from '@/types/tracks'
  * trigger and is append-only for everyone, so a change made by any route is in it.
  * On screen only: it is never printed on the form.
  */
-export function PpmpItemHistoryDialog({ row, open, onOpenChange }: {
+export function PpmpItemHistoryDialog({ row, modeNames, open, onOpenChange }: {
   row: PpmpRow | null
+  modeNames: ModeNames
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -30,14 +31,14 @@ export function PpmpItemHistoryDialog({ row, open, onOpenChange }: {
           </DialogTitle>
           <DialogDescription>{row?.description ?? ''}</DialogDescription>
         </DialogHeader>
-        {open && row ? <Trail key={row.id} itemId={row.id} /> : null}
+        {open && row ? <Trail key={row.id} itemId={row.id} modeNames={modeNames} /> : null}
       </DialogContent>
     </Dialog>
   )
 }
 
 /** Keyed by the line, so a second line's trail mounts fresh instead of clearing this one. */
-function Trail({ itemId }: { itemId: string }) {
+function Trail({ itemId, modeNames }: { itemId: string; modeNames: ModeNames }) {
   const [revisions, setRevisions] = useState<PpmpItemRevision[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,6 +48,9 @@ function Trail({ itemId }: { itemId: string }) {
       if (!live) return
       if (result.ok) setRevisions(result.data)
       else setError(result.error)
+    }).catch(() => {
+      // The action itself never arrived, so no result will ever come to clear the wait.
+      if (live) setError('The trail could not be read. Check the connection and try again.')
     })
     return () => { live = false }
   }, [itemId])
@@ -66,7 +70,7 @@ function Trail({ itemId }: { itemId: string }) {
         return (
           <li key={revision.id} className="rounded-lg border border-border px-4 py-3 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-medium">{describePpmpRevision(revision)}</span>
+              <span className="font-medium">{describePpmpRevision(revision, modeNames)}</span>
               <span className="text-xs text-muted-foreground">{stamp(revision.changed_at)}</span>
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

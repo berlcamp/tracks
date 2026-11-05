@@ -151,6 +151,27 @@ async function decide(
   await expect(dialog).toBeHidden({ timeout: 30_000 })
 }
 
+/** Takes back the head's approval on line n, which is what thaws it. */
+async function withdraw(page: Page, lineNo: number, reason: string): Promise<void> {
+  await page.getByRole('button', { name: `Actions for line ${lineNo}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Withdraw approval' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(/^Reason/).fill(reason)
+  await dialog.getByRole('button', { name: 'Withdraw approval' }).click()
+  await expect(dialog).toBeHidden({ timeout: 30_000 })
+}
+
+/** The items line n's menu offers, closing it again. */
+async function menuOf(page: Page, lineNo: number): Promise<string[]> {
+  await page.getByRole('button', { name: `Actions for line ${lineNo}`, exact: true }).click()
+  const items = page.getByRole('menuitem')
+  await expect(items.first()).toBeVisible()
+  const names = (await items.allTextContents()).map((name) => name.trim())
+  await page.keyboard.press('Escape')
+  await expect(items).toHaveCount(0)
+  return names
+}
+
 async function submitPlan(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Submit to BAC' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Submit to BAC' }).click()
@@ -437,6 +458,193 @@ test.describe('procurement plans', () => {
     await expect(lines.nth(0)).toContainText('First line')
     await expect(lines.nth(1)).toContainText('Middle line')
     await expect(lines.nth(2)).toContainText('Last line')
+
+    // Above the first: there is nothing before it, so nothing to tie with.
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add line above' }).click()
+    await dialog.getByLabel(/^General description/).fill('Above line')
+    await dialog.getByLabel(/^Quantity/).fill('1')
+    await dialog.getByLabel(/^Unit of measure/).fill('lot')
+    await dialog.getByLabel(/^Unit cost/).fill('10')
+    await dialog.getByRole('button', { name: 'Add line' }).click()
+    await expect(dialog).toBeHidden({ timeout: 30_000 })
+
+    const all = page.locator('tbody tr').filter({ hasText: /(Above|First|Middle|Last) line/ })
+    await expect(all).toHaveCount(4, { timeout: 30_000 })
+    await expect(all.nth(0)).toContainText('Above line')
+    await expect(all.nth(1)).toContainText('First line')
+  })
+
+  test('withdrawing an approval thaws a frozen line', async ({ page }) => {
+    test.setTimeout(240_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    await addCompleteLine(page, OPERATIONS, { description: 'A line to freeze', quantity: '2', unitCost: '50' })
+    await expect(page.getByRole('row').filter({ hasText: 'A line to freeze' })).toBeVisible({ timeout: 30_000 })
+    expect(await menuOf(page, 1)).toContain('Edit line')
+
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    const frozen = await menuOf(page, 1)
+    expect(frozen).not.toContain('Edit line')
+    expect(frozen).not.toContain('Delete line')
+    expect(frozen).toContain('Withdraw approval')
+
+    await withdraw(page, 1, 'The quantity is being recounted.')
+    await expect(page.getByText('0 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    const thawed = await menuOf(page, 1)
+    expect(thawed).toContain('Edit line')
+    expect(thawed).not.toContain('Withdraw approval')
+  })
+
+  test('a trail that cannot be read says so', async ({ page }) => {
+    test.setTimeout(180_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    await addCompleteLine(page, OPERATIONS, { description: 'A line with a trail', quantity: '1', unitCost: '10' })
+    await expect(page.getByRole('row').filter({ hasText: 'A line with a trail' })).toBeVisible({ timeout: 30_000 })
+
+    // The action's request dies on the way out, as it does when the network drops.
+    await page.route(page.url(), (route) =>
+      route.request().method() === 'POST' ? route.abort() : route.continue())
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'History' }).click()
+    await expect(page.getByRole('dialog')).toContainText('could not be read', { timeout: 30_000 })
+    await expect(page.getByRole('dialog')).not.toContainText('Reading the trail')
+  })
+
+  test('the head deletes a line the BAC returned, and only that one', async ({ page }) => {
+    test.setTimeout(300_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await addCompleteLine(page, OPERATIONS, { description: 'A line that stands', quantity: '1', unitCost: '10' })
+    await expect(page.getByRole('row').filter({ hasText: 'A line that stands' })).toBeVisible({ timeout: 30_000 })
+    await addCompleteLine(page, OPERATIONS, { description: 'A line to remove', quantity: '1', unitCost: '20' })
+    await expect(page.getByRole('row').filter({ hasText: 'A line to remove' })).toBeVisible({ timeout: 30_000 })
+    await expect(band(page, OPERATIONS)).toContainText('Programmed 30.00', { timeout: 30_000 })
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('1 of 2 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await decide(page, 2, 'Approve')
+    await expect(page.getByText('2 of 2 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+
+    await signIn(page, BAC_EMAIL)
+    await page.goto(plan)
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('BAC: Approved')).toBeVisible({ timeout: 30_000 })
+    await decide(page, 2, 'Return for revision', 'This is already under the other PPA.')
+    await expect(page.getByText('BAC: For revision')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Send back' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Send back' }).click()
+    await expect(planStands(page, 'Returned for correction')).toBeVisible({ timeout: 30_000 })
+
+    // Nothing may be added now, and the line the BAC passed stays out of reach.
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await expect(band(page, OPERATIONS).getByRole('button', { name: 'Add line' })).toHaveCount(0)
+    expect(await menuOf(page, 1)).not.toContain('Delete line')
+
+    await page.getByRole('button', { name: 'Actions for line 2', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Delete line' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete line' }).click()
+
+    await expect(page.getByRole('row').filter({ hasText: 'A line to remove' })).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByRole('row').filter({ hasText: 'A line that stands' })).toBeVisible()
+    await expect(band(page, OPERATIONS)).toContainText('Programmed 10.00', { timeout: 30_000 })
+    await expect(planStands(page, 'Returned for correction')).toBeVisible()
+  })
+
+  test('an update takes the next number, and a changed line needs its basis', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+
+    // A plan issued as No. 1.
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await addCompleteLine(page, OPERATIONS, { description: 'A line to update', quantity: '5', unitCost: '100' })
+    await expect(page.getByRole('row').filter({ hasText: 'A line to update' })).toBeVisible({ timeout: 30_000 })
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+
+    await signIn(page, BAC_EMAIL)
+    await page.goto(plan)
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('BAC: Approved')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Issue' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Issue' }).click()
+    await expect(planStands(page, 'Issued')).toBeVisible({ timeout: 30_000 })
+
+    // The head starts the update, and has to say why.
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await page.getByRole('button', { name: 'Start update' }).click()
+    const start = page.getByRole('dialog')
+    await start.getByRole('button', { name: 'Start update' }).click()
+    await expect(start).toContainText('A reason is required.')
+    await start.getByLabel(/^Reason/).fill('The quantities were recounted.')
+    await start.getByRole('button', { name: 'Start update' }).click()
+    await expect(start).toBeHidden({ timeout: 30_000 })
+    await expect(planStands(page, 'No. 2')).toBeVisible({ timeout: 30_000 })
+    await expect(planStands(page, 'Draft')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Issued versions' })).toContainText('No. 1')
+
+    // The line kept its approval, so it has to be withdrawn before it can change.
+    expect(await menuOf(page, 1)).not.toContain('Edit line')
+    await withdraw(page, 1, 'Changing the mode.')
+    await expect(page.getByText('0 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit line' }).click()
+    const edit = page.getByRole('dialog')
+    await edit.getByLabel(/^Mode of procurement/).click()
+    await page.getByRole('option', { name: 'Repeat Order' }).click()
+    await edit.getByRole('button', { name: 'Save changes' }).click()
+    await expect(edit).toBeHidden({ timeout: 30_000 })
+    await expect(page.getByRole('row').filter({ hasText: 'Repeat Order' })).toBeVisible({ timeout: 30_000 })
+
+    // The trail says from what, to what.
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'History' }).click()
+    await expect(page.getByRole('dialog'))
+      .toContainText('Mode of procurement (4): Small Value Procurement → Repeat Order', { timeout: 30_000 })
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // Approved again, and still refused: the database asks for the basis.
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await submitPlan(page)
+    await expect(page.getByRole('alertdialog'))
+      .toContainText('1 line(s) changed in this update need the basis of change in the remarks.', { timeout: 30_000 })
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    await expect(planStands(page, 'Draft')).toBeVisible()
+
+    // The basis goes in column (12), and then it goes through.
+    await withdraw(page, 1, 'Adding the basis of change.')
+    await expect(page.getByText('0 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit line' }).click()
+    await edit.getByLabel(/^Remarks/).fill('Repeat order of the earlier contract.')
+    await edit.getByRole('button', { name: 'Save changes' }).click()
+    await expect(edit).toBeHidden({ timeout: 30_000 })
+    await expect(page.getByRole('row').filter({ hasText: 'Repeat order of the earlier contract.' }))
+      .toBeVisible({ timeout: 30_000 })
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+    await expect(planStands(page, 'No. 2')).toBeVisible()
   })
 
   test('a plan that cannot be read is not found, a hidden demo plan included', async ({ page }) => {

@@ -82,11 +82,14 @@ export async function getPpmpVersion(
 /** One line's trail, newest first. Read on open, not with the grid: most are never asked for. */
 export async function getPpmpItemHistory(itemId: string): Promise<PpmpItemRevision[]> {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('ppmp_item_revisions').select('*, changer:profiles(full_name)')
     .eq('item_id', itemId)
     .order('changed_at', { ascending: false })
     .order('id', { ascending: false })
+  // A failed read must not reach the panel as an empty trail, which reads as "nothing
+  // has ever happened to this line".
+  if (error) throw new Error(error.message)
   type Row = PpmpItemRevision & { changer: { full_name: string | null } | null }
   return ((data ?? []) as unknown as Row[]).map(({ changer, ...revision }) => ({
     ...revision,
