@@ -2700,7 +2700,7 @@ select tracks_test.reads_as(
   '120000000000000.00', 'P14c. ... and so does the city''s figure');
 select tracks_test.login(:CMO_ENC_AUTH::uuid);
 select tracks_test.reads_as(
-  format('select count(*)::text from tracks.v_ppmp_totals where period_id = %L', :P45),
+  format('select count(total)::text from tracks.v_ppmp_totals where period_id = %L', :P45),
   '5', 'P14c. ... and the whole period''s plan list still reads for an encoder');
 select tracks_test.logout();
 
