@@ -5,6 +5,9 @@ PPAs, the City Planning Office reviews and consolidates, the paper goes to
 LDC / Mayor / City Council, Budget allots and obligates, Accounting disburses,
 and the whole thing prints back out as the official AIP form.
 
+Once the AIP is approved, each office plans its procurement under its approved
+PPAs, and that prints as the GPPB PPMP form: see "The PPMP" below.
+
 The reference document is `CY 2027 Annual Investment Program_Consolidated v3.xlsx`
 — 9 worksheets, 1,268 PPA rows. The exporter must reproduce its sector sheets and
 SUMMARY exactly.
@@ -219,6 +222,11 @@ more than one office. `0020` did this without touching a single policy.
 
 ## Access administration, and emptying the programme
 
+- **`bac_secretariat` ("BAC Secretariat") is a city-wide role**, like Budget and
+  Accounting: it carries no department, reads every plan, reviews and issues, and
+  the mixed-capacity trigger holds for it. Somebody who also encodes or heads an
+  office's AIP uses a separate account and address for each, which the office
+  decided rather than loosening that rule.
 - **Settings → Access edits a row, not a person.** Edit changes the role and
   office one `user_roles` row grants, so someone with two offices keeps the
   other untouched; the mixed-capacity trigger still refuses a city-wide role
@@ -466,6 +474,142 @@ Physical progress that was never reported is never rendered as 0%: it is its own
 state, it is left out of the weighted average, and the slide prints how much of
 the programme the average speaks for.
 
+## The PPMP
+
+Once an AIP is approved, each office states what it will buy to carry out its
+approved PPAs: lines encoded under those PPAs, signed by the head, read by the
+BAC Secretariat, printed on the GPPB form (NGPA PPMP, August 2025). The design
+is `docs/superpowers/specs/2026-11-04-ppmp-module-design.md`. Never call any of
+this an APP: the Annual Procurement Plan is out of scope, and so are procurement
+execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
+`can_modify_aip_structure`, `set_period_status`, `review_ppa`, `accept_aip` and
+`lib/aip/workbook.ts` were not touched.
+
+- **One `ppmps` row per AIP document**, created when encoding opens, rather than
+  a flag on `aips`. Annual, supplemental and statutory documents all get one and
+  nothing in the model tells them apart: fiscal year, office, kind and fund are
+  read through `aips` and never copied. Only a planning administrator opens
+  encoding, and only on an `accepted` AIP in an `approved` or `closed` period
+  (or the demo year). Both conditions, because `set_period_status` is free in
+  both directions and does not check acceptance.
+- **The status of a plan moves by RPC only**: `submit_ppmp`, `return_ppmp`,
+  `recall_ppmp`, `issue_ppmp`, `start_ppmp_update`. `ppmps` has no write policy,
+  and `authenticated` holds `select` alone on it, on the review log, on the
+  versions and on the enactment tables, so a direct write is refused by
+  privilege before a policy is asked. Lines go through the RLS-bound client,
+  judged by `can_edit_ppmp_item()` and `can_modify_ppmp_structure()`, with the
+  authorship rule AIP rows follow.
+
+  | Plan status | Department can edit | Who acts |
+  |---|---|---|
+  | `draft` | everything the head has not approved; may add and remove lines | encoder, head |
+  | `submitted` | nothing | BAC Secretariat; the head may recall |
+  | `returned` | only the lines the BAC returned, which may also be deleted; no adding | encoder, head |
+  | `issued` | nothing | the head starts an update |
+  | any, period `closed` | nothing | |
+
+- **An approved PPA is an accepted AIP and a row whose latest City Planning
+  decision is `approved`.** The foreign keys prove a line stands under a real
+  row of its own document, never a heading and never another office's, and they
+  are `RESTRICT`, so a PPA with lines cannot be deleted. Approval is a different
+  fact and is asked by the line insert policy, `submit_ppmp` and `issue_ppmp`.
+  **Reopening an AIP freezes its plan**: writes, submission and issue are refused
+  and the plan says why, issued versions stand, and work continues when the AIP
+  is accepted again. A PPA with no lines is not an error, because many procure
+  nothing; `submit_ppmp` refuses a plan with no lines, so it stays in draft.
+- **Review is append-only again** (`ppmp_item_reviews`), at stages `department`
+  and `bac`, and the status is the latest entry per (line, stage). `withdrawn` is
+  new beside `ppa_reviews` and reads as pending. An approved line is frozen until
+  the head withdraws the approval. In a draft that writes an entry at both stages,
+  so both readers see the line again. On a returned plan it writes the department
+  entry alone: the BAC's `returned` is what keeps the line editable. A head
+  returning a line the BAC had approved also writes a BAC `withdrawn`, or the edit
+  could later pass as BAC-approved, unread. Lines keep their approvals across
+  versions, so an update of 3 lines in 200 needs 3 lines read.
+- **Sending back is an action, not a side effect of marking a line.** The BAC
+  marks lines `returned` while the plan stays `submitted`, reads to the end, and
+  `return_ppmp` then sends it back once, with a department `withdrawn` on each
+  returned line to unfreeze it. Several faults cost one correction cycle.
+  `recall_ppmp` is the head's own way back to draft, with a reason, audited.
+- **The BAC's queue counts a corrected line as unread.** A corrected line still
+  reads `returned` until the BAC decides again, and `v_ppmp_totals.bac_pending`
+  leaves such a line out, so a plan resubmitted with only corrected lines has no
+  pending line at all and would drop out of the queue it was just sent back to.
+  `ppmpUnreadCount()` and `awaitsBac()` in `lib/ppmp/model.ts` add `bac_pending`
+  and `bac_returned`, on a `submitted` plan. Those are counts, never pesos.
+- **The stage is stamped at submission**, because that is when the form's box is
+  a fact: `final` if an enactment is linked at that moment, otherwise
+  `indicative`. An ordinance linked during review leaves that version Indicative;
+  the BAC issues it and the head starts the update that produces the Final.
+  `version_no` starts at 1 and is printed as the PPMP number. Sending back and
+  resubmitting keeps the number; `start_ppmp_update` takes the next one, and a line
+  changed in an update needs its basis in Column 12 before it can be submitted.
+- **The limit is MOOE + CO, and it has two bases.** `v_ppmp_ppa_standing` is the
+  one place that is written down, and PS and FE are out because they are not
+  procured. A `draft` or `returned` plan with an enactment linked is held to the
+  enacted figure, since its next submission is Final. A `submitted` or `issued`
+  plan follows its stamped stage, so linking an ordinance cannot refuse the
+  Indicative version being read. On the enacted basis the applicable adjustment
+  is the latest among the linked ordinance and those enacted on or before it in
+  the period, so a later ordinance builds on earlier ones; a PPA with none keeps
+  its AIP limit. An overage is shown and allowed while encoding and refused at
+  `submit_ppmp` and `issue_ppmp`, by name and amount. An issued plan a later
+  change puts over its limit is not rewritten: it warns, and the next submission
+  has to resolve it.
+- **Adjustments stand beside the AIP, never over it.** `budget_enactments` records
+  the ordinance and `ppa_budget_adjustments` the PPA's figure and why, append-only,
+  entered by Budget and the planning administrator. The printed AIP has to go on
+  showing what the Council approved; the appropriation ordinance is a later fact,
+  so `ppas` is not touched. `link_ppmp_enactment` says which documents an
+  ordinance covers, and a plan holds one link.
+- **"Latest enacted limit" on `/ppmp/enactments` is period-wide, and a plan is
+  judged against its own link.** `v_enactable_ppas` states the latest adjustment
+  among all of the period's ordinances, which is what a plan linked to the newest
+  would be held to, because that screen is read before anything is linked. A plan
+  linked to an earlier ordinance is held to what stood by then, and that figure is
+  `v_ppmp_ppa_standing`'s. The two can differ on purpose; hence the label.
+- **New tables have RLS enabled without `force`.** A forced table holds its own
+  owner to its policies. That is the trap of the older tables: `test:db` runs as a
+  superuser and cannot see it. It does not make the new RPCs independent of the
+  owner, because they also read `aips`, `ppas`, `aip_periods`, `departments`,
+  `user_roles` and `ppa_reviews`, which are all forced. Run under an owner without
+  `BYPASSRLS`, `submit_aip`, `submit_ppmp`, `issue_ppmp` and `open_ppmp` all refuse
+  and write nothing; `current_role_name()` itself returns null there, and the
+  revision trigger on `ppas` refuses every insert. With `BYPASSRLS` all four
+  succeed. **So production's function owner needs `BYPASSRLS`, as the AIP has
+  always needed**; `postgres` has it on the Supabase image. `authenticated` is still
+  governed by grants and policies either way. See `DEPLOY.md`.
+- **An issued version is a snapshot.** `issue_ppmp` writes `ppmp_versions.snapshot`
+  in the same transaction as the status, with no UPDATE or DELETE for anyone.
+  Reprinting No. 1 after No. 2 exists gives the original. A reprint reads only
+  the snapshot, so a mode renamed or a line edited since is not in it, with two
+  exceptions that are not plan content: the LGU letterhead comes from
+  `lgu_settings` and the office code in the filename from `departments`, because
+  the snapshot holds neither. `ppmp_item_revisions` is the field-level trail,
+  written by trigger, its `item_id` deliberately not a foreign key.
+- **`lib/ppmp/workbook.ts` prints the form**, one landscape worksheet per plan with
+  no formulas, and `tests/ppmp-template.test.ts` holds it to a fixture taken from
+  the PDF. The printed TOTAL BUDGET comes from `v_ppmp_totals` or the snapshot.
+  Column 10 is `round(quantity * unit_cost, 2)`, generated; `unit_cost` is on
+  screen and off the print, as the form has no such column. A plan not yet issued
+  prints with a DRAFT note outside the form's table, and an update draft prints its
+  allocated number with no box ticked, because the number is a fact and the stage
+  is not stamped yet. **Signature blocks print the office name and no position:**
+  TRACKS holds no positions and an invented title does not belong on a wet-signed
+  form. Two departures from the form, for the BAC Secretariat to confirm:
+  - a **caption row per PPA**, with its reference code and description and no column
+    number, because otherwise nothing on the page ties a line to its PPA;
+  - **line items instead of one row per lot**, as the office chose, so a lot with
+    two items prints as two rows with the same lot label, each with its own budget.
+- **`/ppmp` follows `/aip`** and opens on the current programme, reaching the demo
+  year through the picker with the `DEMO` badge. `/ppmp/consolidated` is read-only,
+  banded by office with figures from `v_ppmp_period_totals`, and is the BAC's queue.
+  `ppmps_read` and the enactments' read policy carry the demo predicate, and both
+  `delete_programme_data` and `rebuild_demo_data` delete the plans first, because
+  the `RESTRICT` keys would refuse them otherwise. `ppmp_item_revisions` survives
+  both. `procurement_modes` is reference data under Settings; the seed list in
+  `0023` is to be checked against the RA 12009 IRR before release.
+
 ## Demo mode
 
 A whole worked programme year, on the real application, that can be shown to
@@ -651,16 +795,22 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 170 unit tests — exporter, template fidelity, grid, permissions, deck, history
-npm run test:db      # 308 SQL tests against a throwaway Postgres.app database
+npm test             # 269 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
+npm run test:db      # 685 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 62 Playwright tests against the local stack
+npm run test:e2e     # 84 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```
 
 `test:db` is independent of Docker — it runs whether or not `db:start` is up.
+
+Run the full e2e suite after `db:reset`, because `row-history` and `row-ownership`
+do not survive a re-used stack. On a loaded machine run it against `npm run build`
+and `npm start` with `E2E_BASE_URL=http://localhost:3000`, which skips the dev
+server; `NEXT_PUBLIC_` values inline at build. The password panel still appears
+under `next start`, because `.env.local` sets the flag and the URL is localhost.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

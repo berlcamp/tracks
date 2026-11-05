@@ -7271,4 +7271,2178 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- 0024_ppmp_access.sql
+-- ---------------------------------------------------------------------------
+
+-- 0024_ppmp_access.sql — opening encoding, and who may write a line.
+--
+-- A plan opens once its AIP is accepted and the period is approved. From there
+-- it follows its own status: moving the period back does not close it, and
+-- only a closed period or a reopened AIP freezes it. Lines are written through
+-- the RLS-bound client and judged by the functions below, as ppas rows are.
+-- Plans and their review log move by SECURITY DEFINER function only, so
+-- ppmps.status cannot be flipped from TypeScript.
+--
+-- WHAT 0023 LEFT GRANTED. Its header says nothing is granted to `authenticated`.
+-- That is not so: the default privileges from 0001 give `authenticated` select,
+-- insert, update and delete on every new table in this schema, and 0023's RLS
+-- with no policies was all that stood in the way. A later permissive policy
+-- would have opened a write nobody meant to allow, so the tables nobody writes
+-- directly are revoked here, explicitly, and an UPDATE or DELETE on the trail is
+-- refused by privilege before any policy is consulted.
+--
+-- The default privileges also give usage on sequences. That does not matter:
+-- the only sequence here is the trail's, its owner's trigger is what draws on
+-- it, and usage alone lets a caller burn a number but neither insert a row nor
+-- reset the sequence.
+
+-- ---------------------------------------------------------------------------
+-- The privileges
+-- ---------------------------------------------------------------------------
+
+revoke insert, update, delete on tracks.ppmps                  from authenticated;
+revoke insert, update, delete on tracks.ppmp_item_reviews      from authenticated;
+revoke insert, update, delete on tracks.ppmp_item_revisions    from authenticated;
+revoke insert, update, delete on tracks.ppmp_versions          from authenticated;
+revoke insert, update, delete on tracks.budget_enactments      from authenticated;
+revoke insert, update, delete on tracks.ppa_budget_adjustments from authenticated;
+
+-- Deactivating is the removal: a mode an old line names must stay nameable.
+revoke delete on tracks.procurement_modes from authenticated;
+
+grant select on tracks.ppmps                  to authenticated;
+grant select on tracks.ppmp_item_reviews      to authenticated;
+grant select on tracks.ppmp_item_revisions    to authenticated;
+grant select on tracks.ppmp_versions          to authenticated;
+grant select on tracks.budget_enactments      to authenticated;
+grant select on tracks.ppa_budget_adjustments to authenticated;
+grant select, insert, update on tracks.procurement_modes to authenticated;
+grant select, insert, update, delete on tracks.ppmp_items to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- The line's guard, again
+-- ---------------------------------------------------------------------------
+--
+-- SECURITY DEFINER, as ppas_record_revision is. Run as the writer, the read of
+-- ppmps is judged by ppmps_read, and a plan out of the writer's sight (a demo
+-- year switched off) comes back as no row: the stamp would go null with no
+-- error, and a null stamp says the line was never changed in any version.
+--
+-- Authorship decides who may edit, so it holds still once written. Without
+-- that, an encoder could pass a line to a colleague or clear it to "no author
+-- on record". The stamp holds still for the same reason in the other direction:
+-- a move carries the old value forward rather than the one in the statement,
+-- or an edit could be followed by writing the stamp back, and a changed line
+-- would pass as unchanged at the next update's submission.
+
+create or replace function tracks.ppmp_items_before_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_version integer;
+begin
+  if tg_op = 'UPDATE' then
+    if new.ppmp_id is distinct from old.ppmp_id
+       or new.aip_id is distinct from old.aip_id
+       or new.ppa_id is distinct from old.ppa_id then
+      raise exception 'A procurement line cannot be moved to another plan or PPA.'
+        using errcode = '23514';
+    end if;
+
+    if new.id is distinct from old.id
+       or new.created_by is distinct from old.created_by then
+      raise exception 'A procurement line keeps its identity and its author.'
+        using errcode = '23514';
+    end if;
+
+    if (to_jsonb(new) - 'sort_order' - 'updated_at' - 'changed_in_version' - 'amount')
+       = (to_jsonb(old) - 'sort_order' - 'updated_at' - 'changed_in_version' - 'amount') then
+      new.changed_in_version := old.changed_in_version;
+      return new;
+    end if;
+  end if;
+
+  select version_no into v_version from tracks.ppmps where id = new.ppmp_id;
+  new.changed_in_version := v_version;
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- The current decision on a line, per stage
+-- ---------------------------------------------------------------------------
+--
+-- A withdrawn approval and no entry at all mean the same thing to whoever is
+-- deciding what to do next, so both read `pending`. The log keeps the difference.
+
+create or replace view tracks.v_ppmp_item_status
+with (security_invoker = true) as
+select
+  i.id                                          as item_id,
+  i.ppmp_id,
+  case when d.decision = 'withdrawn' then 'pending'
+       else coalesce(d.decision, 'pending') end as dept_status,
+  d.remarks                                     as dept_remarks,
+  case when b.decision = 'withdrawn' then 'pending'
+       else coalesce(b.decision, 'pending') end as bac_status,
+  b.remarks                                     as bac_remarks
+from tracks.ppmp_items i
+left join lateral (
+  select decision, remarks from tracks.ppmp_item_reviews r
+  where r.item_id = i.id and r.stage = 'department'
+  order by r.reviewed_at desc, r.id desc limit 1
+) d on true
+left join lateral (
+  select decision, remarks from tracks.ppmp_item_reviews r
+  where r.item_id = i.id and r.stage = 'bac'
+  order by r.reviewed_at desc, r.id desc limit 1
+) b on true;
+
+revoke insert, update, delete on tracks.v_ppmp_item_status from authenticated;
+grant select on tracks.v_ppmp_item_status to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- The rules on a line
+-- ---------------------------------------------------------------------------
+
+-- The foreign keys prove a line stands on a real row of its own document. This
+-- proves that row is one City Planning passed: reopening the AIP withdraws the
+-- answer without erasing a single review.
+create or replace function tracks.ppa_is_approved(p_ppa_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = tracks, public
+as $$
+  select exists (
+    select 1
+    from tracks.ppas p
+    join tracks.aips a on a.id = p.aip_id
+    join tracks.v_ppa_review_status rs on rs.ppa_id = p.id
+    where p.id = p_ppa_id
+      and p.row_kind = 'ppa'
+      and a.status = 'accepted'
+      and rs.planning_status = 'approved'
+  );
+$$;
+
+-- As owns_row: the head answers for the whole plan, an encoder for what they
+-- wrote, and a line with no author on record is open to any encoder of the office.
+create or replace function tracks.owns_ppmp_item(p_item_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = tracks, public
+as $$
+  select exists (
+    select 1
+    from tracks.ppmp_items i
+    where i.id = p_item_id
+      and (
+        tracks.has_role(array['dept_head'])
+        or i.created_by is null
+        or i.created_by = tracks.current_profile_id()
+      )
+  );
+$$;
+
+-- Only the office writes its own plan. City Planning, which may overwrite any
+-- AIP row, has no such power here, and a period moved back to `consolidating`
+-- reopens nothing: only `closed` stops a plan.
+create or replace function tracks.can_edit_ppmp_item(p_item_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = tracks, public
+as $$
+  select exists (
+    select 1
+    from tracks.ppmp_items i
+    join tracks.ppmps m          on m.id = i.ppmp_id
+    join tracks.aips a           on a.id = i.aip_id
+    join tracks.aip_periods per  on per.id = a.period_id
+    join tracks.v_ppmp_item_status s on s.item_id = i.id
+    where i.id = p_item_id
+      and per.status <> 'closed'
+      and a.status = 'accepted'
+      and tracks.has_role(array['dept_encoder', 'dept_head'])
+      and i.department_id = tracks.current_department_id()
+      and tracks.owns_ppmp_item(i.id)
+      and s.dept_status <> 'approved'
+      and (
+        m.status = 'draft'
+        or (m.status = 'returned' and s.bac_status = 'returned')
+      )
+  );
+$$;
+
+create or replace function tracks.can_modify_ppmp_structure(p_ppmp_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = tracks, public
+as $$
+  select exists (
+    select 1
+    from tracks.ppmps m
+    join tracks.aips a          on a.id = m.aip_id
+    join tracks.aip_periods per on per.id = a.period_id
+    where m.id = p_ppmp_id
+      and per.status <> 'closed'
+      and a.status = 'accepted'
+      and tracks.has_role(array['dept_encoder', 'dept_head'])
+      and a.department_id = tracks.current_department_id()
+      and m.status = 'draft'
+  );
+$$;
+
+revoke execute on function tracks.ppa_is_approved(uuid)            from public;
+revoke execute on function tracks.owns_ppmp_item(uuid)             from public;
+revoke execute on function tracks.can_edit_ppmp_item(uuid)         from public;
+revoke execute on function tracks.can_modify_ppmp_structure(uuid)  from public;
+grant execute on function tracks.ppa_is_approved(uuid)             to authenticated;
+grant execute on function tracks.owns_ppmp_item(uuid)              to authenticated;
+grant execute on function tracks.can_edit_ppmp_item(uuid)          to authenticated;
+grant execute on function tracks.can_modify_ppmp_structure(uuid)   to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Policies. No FOR ALL anywhere: it includes SELECT, permissive policies are
+-- OR'd, and it would quietly undo the demo predicate on the reads below.
+-- ---------------------------------------------------------------------------
+
+create policy procurement_modes_read on tracks.procurement_modes
+  for select to authenticated
+  using (tracks.is_provisioned());
+create policy procurement_modes_insert on tracks.procurement_modes
+  for insert to authenticated
+  with check (tracks.is_planning_admin());
+create policy procurement_modes_update on tracks.procurement_modes
+  for update to authenticated
+  using (tracks.is_planning_admin())
+  with check (tracks.is_planning_admin());
+
+-- These two carry the demo predicate. The tables below them are hidden by the
+-- views and joins that start from aips, as ppas_read relies on: an EXISTS on
+-- every line read would hide rows no screen can reach anyway.
+create policy ppmps_read on tracks.ppmps
+  for select to authenticated
+  using (
+    tracks.is_provisioned()
+    and tracks.period_visible((select a.period_id from tracks.aips a where a.id = aip_id))
+  );
+create policy budget_enactments_read on tracks.budget_enactments
+  for select to authenticated
+  using (tracks.is_provisioned() and tracks.period_visible(period_id));
+
+create policy ppmp_item_reviews_read on tracks.ppmp_item_reviews
+  for select to authenticated using (tracks.is_provisioned());
+create policy ppmp_versions_read on tracks.ppmp_versions
+  for select to authenticated using (tracks.is_provisioned());
+create policy ppa_budget_adjustments_read on tracks.ppa_budget_adjustments
+  for select to authenticated using (tracks.is_provisioned());
+create policy ppmp_item_revisions_read on tracks.ppmp_item_revisions
+  for select to authenticated using (tracks.is_provisioned());
+
+create policy ppmp_items_read on tracks.ppmp_items
+  for select to authenticated using (tracks.is_provisioned());
+create policy ppmp_items_insert on tracks.ppmp_items
+  for insert to authenticated
+  with check (
+    tracks.can_modify_ppmp_structure(ppmp_id)
+    and tracks.ppa_is_approved(ppa_id)
+    and created_by = tracks.current_profile_id()
+  );
+create policy ppmp_items_update on tracks.ppmp_items
+  for update to authenticated
+  using (tracks.can_edit_ppmp_item(id))
+  with check (tracks.can_edit_ppmp_item(id));
+create policy ppmp_items_delete on tracks.ppmp_items
+  for delete to authenticated
+  using (tracks.can_edit_ppmp_item(id));
+
+-- ---------------------------------------------------------------------------
+-- Opening
+-- ---------------------------------------------------------------------------
+--
+-- Both conditions are needed: set_period_status is free in both directions and
+-- does not look at acceptance. FOR SHARE holds the AIP and its period still
+-- against a reopen or a status change landing between the check and the insert.
+-- The demo year is exempt from the period's half because it stays at
+-- `consolidating` so that it can be reset.
+
+create or replace function tracks.open_ppmp(p_aip_id uuid)
+returns tracks.ppmps
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_aip_status    text;
+  v_period_status text;
+  v_is_demo       boolean;
+  v_plan          tracks.ppmps;
+begin
+  perform tracks.require_role(array['planning_admin']);
+
+  select a.status, per.status, per.is_demo
+    into v_aip_status, v_period_status, v_is_demo
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = p_aip_id
+     for share;
+
+  if not found then
+    raise exception 'AIP not found.' using errcode = 'P0002';
+  end if;
+
+  if v_aip_status <> 'accepted' then
+    raise exception 'Encoding opens only on an accepted AIP.' using errcode = '42501';
+  end if;
+
+  if not (v_period_status in ('approved', 'closed') or v_is_demo) then
+    raise exception 'Encoding opens only once the period is approved.' using errcode = '42501';
+  end if;
+
+  insert into tracks.ppmps (aip_id, opened_by)
+  values (p_aip_id, tracks.current_profile_id())
+  on conflict (aip_id) do nothing
+  returning * into v_plan;
+
+  if found then
+    perform tracks.write_audit('PPMP_OPENED', 'ppmp', v_plan.id, null,
+                               jsonb_build_object('aip_id', p_aip_id));
+    return v_plan;
+  end if;
+
+  select * into v_plan from tracks.ppmps where aip_id = p_aip_id;
+  return v_plan;
+end;
+$$;
+
+-- The period is one fact and refuses outright, so a stale screen hears why
+-- rather than "0 opened". A document not yet accepted is skipped: a half-read
+-- 1% LCPC must not hold up every other office, and it can open later on its own.
+create or replace function tracks.open_ppmps_for_period(
+  p_period_id uuid,
+  p_kind      text default 'annual',
+  p_fund_id   uuid default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_period_status text;
+  v_is_demo       boolean;
+  v_aip           uuid;
+  v_plan          uuid;
+  v_opened        integer := 0;
+begin
+  perform tracks.require_role(array['planning_admin']);
+
+  select status, is_demo into v_period_status, v_is_demo
+    from tracks.aip_periods
+   where id = p_period_id
+     for share;
+
+  if not found then
+    raise exception 'AIP period not found.' using errcode = 'P0002';
+  end if;
+
+  if not (v_period_status in ('approved', 'closed') or v_is_demo) then
+    raise exception 'Encoding opens only once the period is approved.' using errcode = '42501';
+  end if;
+
+  for v_aip in
+    select a.id from tracks.aips a
+     where a.period_id = p_period_id
+       and a.kind = p_kind
+       and a.fund_id is not distinct from p_fund_id
+       and a.status = 'accepted'
+     for share
+  loop
+    v_plan := null;
+
+    insert into tracks.ppmps (aip_id, opened_by)
+    values (v_aip, tracks.current_profile_id())
+    on conflict (aip_id) do nothing
+    returning id into v_plan;
+
+    if v_plan is not null then
+      perform tracks.write_audit('PPMP_OPENED', 'ppmp', v_plan, null,
+                                 jsonb_build_object('aip_id', v_aip));
+      v_opened := v_opened + 1;
+    end if;
+  end loop;
+
+  return v_opened;
+end;
+$$;
+
+revoke execute on function tracks.open_ppmp(uuid)                        from public;
+revoke execute on function tracks.open_ppmps_for_period(uuid, text, uuid) from public;
+grant execute on function tracks.open_ppmp(uuid)                         to authenticated;
+grant execute on function tracks.open_ppmps_for_period(uuid, text, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Adding a line
+-- ---------------------------------------------------------------------------
+--
+-- SECURITY INVOKER: it bypasses nothing, so ppmp_items_insert judges it exactly
+-- as it judges a direct write. A new line takes the midpoint and moves nobody,
+-- because shifting the lines beneath it would mean updating other encoders'
+-- lines, which this caller may not touch. The midpoint is `* 0.5`, not `/ 2`:
+-- numeric multiplication is exact, and division rounds to a fixed scale, so
+-- enough inserts at one spot would eventually land on a neighbour's value.
+--
+-- created_by, aip_id and department_id are never read from p_values. They are
+-- this request's and this plan's facts, not the form's.
+
+create or replace function tracks.insert_ppmp_item(
+  p_ppmp_id   uuid,
+  p_ppa_id    uuid,
+  p_after_id  uuid,
+  p_before_id uuid,
+  p_values    jsonb
+)
+returns tracks.ppmp_items
+language plpgsql
+security invoker
+set search_path = tracks, public
+as $$
+declare
+  v_aip        uuid;
+  v_department uuid;
+  v_funds      text;
+  v_after      numeric;
+  v_before     numeric;
+  v_sort       numeric;
+  v            tracks.ppmp_items;
+  v_line       tracks.ppmp_items;
+begin
+  select a.id, a.department_id into v_aip, v_department
+    from tracks.ppmps m
+    join tracks.aips a on a.id = m.aip_id
+   where m.id = p_ppmp_id;
+
+  if not found then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  select p.funding_source into v_funds
+    from tracks.ppas p
+   where p.id = p_ppa_id and p.aip_id = v_aip and p.row_kind = 'ppa';
+
+  if not found then
+    raise exception 'That PPA is not a line of this plan''s AIP.' using errcode = '22023';
+  end if;
+
+  if p_after_id is not null then
+    select sort_order into v_after from tracks.ppmp_items
+     where id = p_after_id and ppmp_id = p_ppmp_id and ppa_id = p_ppa_id;
+    if not found then
+      raise exception 'The line to insert after is not under this PPA.' using errcode = '22023';
+    end if;
+  end if;
+
+  if p_before_id is not null then
+    select sort_order into v_before from tracks.ppmp_items
+     where id = p_before_id and ppmp_id = p_ppmp_id and ppa_id = p_ppa_id;
+    if not found then
+      raise exception 'The line to insert before is not under this PPA.' using errcode = '22023';
+    end if;
+  end if;
+
+  if v_after is not null and v_before is not null then
+    v_sort := (v_after + v_before) * 0.5;
+  elsif v_after is not null then
+    v_sort := v_after + 1;
+  elsif v_before is not null then
+    v_sort := v_before - 1;
+  else
+    -- No neighbour named: the end of this PPA's lines, or 1 for its first.
+    select coalesce(max(sort_order) + 1, 1) into v_sort
+      from tracks.ppmp_items
+     where ppmp_id = p_ppmp_id and ppa_id = p_ppa_id;
+  end if;
+
+  v := jsonb_populate_record(null::tracks.ppmp_items, p_values);
+
+  insert into tracks.ppmp_items (
+    ppmp_id, aip_id, ppa_id, department_id,
+    description, procurement_type, by_administration, lot_label,
+    quantity, unit, size_spec, mode_id, pre_procurement_conference,
+    procurement_start, procurement_end, delivery_start, delivery_end,
+    source_of_funds, unit_cost, supporting_documents, market_scoping_attached,
+    remarks, sort_order, created_by)
+  values (
+    p_ppmp_id, v_aip, p_ppa_id, v_department,
+    v.description, v.procurement_type, coalesce(v.by_administration, false), v.lot_label,
+    v.quantity, v.unit, v.size_spec, v.mode_id, v.pre_procurement_conference,
+    v.procurement_start, v.procurement_end, v.delivery_start, v.delivery_end,
+    coalesce(v.source_of_funds, v_funds), coalesce(v.unit_cost, 0),
+    coalesce(v.supporting_documents, '{}'), coalesce(v.market_scoping_attached, false),
+    v.remarks, v_sort, tracks.current_profile_id())
+  returning * into v_line;
+
+  return v_line;
+end;
+$$;
+
+revoke execute on function tracks.insert_ppmp_item(uuid, uuid, uuid, uuid, jsonb) from public;
+grant execute on function tracks.insert_ppmp_item(uuid, uuid, uuid, uuid, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 0025_ppmp_views.sql
+-- ---------------------------------------------------------------------------
+
+-- 0025_ppmp_views.sql — what the PPMP screens read: the limit per PPA, the
+-- plan's totals, and one row per line ready to render.
+--
+-- All three are security_invoker and start from tracks.aips, as the AIP views
+-- do, so the demo predicate on aips_read hides a demo plan from every screen
+-- that renders it without a query being edited. Nothing in TypeScript adds up
+-- a peso or works out a limit: it reads these.
+
+-- ---------------------------------------------------------------------------
+-- v_ppmp_ppa_standing — limit, programmed and remaining, per PPA of a plan
+-- ---------------------------------------------------------------------------
+--
+-- The limit is where a PPA's procurement is held to its money. It is MOOE + CO:
+-- personal services and financial expenses are not procured, so they are not
+-- part of the figure. This view is the one place that is written down.
+--
+-- Which figure a plan is held to depends on which version it is. A draft or
+-- returned plan with an ordinance linked is on its way to a Final, so it is
+-- held to the enacted budget; a submitted or issued plan follows the stage it
+-- was stamped with, so linking an ordinance while the Indicative version is
+-- being read cannot change the question put to it. The adjustment that applies
+-- is the latest one for the PPA among the linked ordinance and those enacted on
+-- or before it in the same period, so a later ordinance builds on an earlier
+-- one. An enacted limit of 0 is a limit of 0, not an absence of one.
+--
+-- A PPA stands here when City Planning has passed it or a line already sits
+-- under it, so a PPA that was un-approved after lines were encoded keeps
+-- showing its overage rather than vanishing.
+
+create or replace view tracks.v_ppmp_ppa_standing
+with (security_invoker = true) as
+select
+  m.id                                           as ppmp_id,
+  m.aip_id,
+  p.id                                           as ppa_id,
+  p.ref_code,
+  p.description,
+  p.sort_order                                   as ppa_sort_order,
+  coalesce(adj.enacted_limit, p.amount_mooe + p.amount_co) as limit_amount,
+  case when adj.enacted_limit is not null then 'enacted' else 'aip' end as limit_source,
+  coalesce(ln.programmed, 0)::numeric(16,2)      as programmed,
+  (coalesce(adj.enacted_limit, p.amount_mooe + p.amount_co)
+     - coalesce(ln.programmed, 0))::numeric(16,2) as remaining,
+  coalesce(ln.programmed, 0)
+    > coalesce(adj.enacted_limit, p.amount_mooe + p.amount_co) as over_limit,
+  coalesce(ln.line_count, 0)                     as line_count
+from tracks.aips a
+join tracks.ppmps m on m.aip_id = a.id
+join tracks.ppas p  on p.aip_id = a.id and p.row_kind = 'ppa'
+left join lateral (
+  select sum(i.amount) as programmed, count(*) as line_count
+  from tracks.ppmp_items i
+  where i.ppmp_id = m.id and i.ppa_id = p.id
+) ln on true
+left join lateral (
+  select x.enacted_limit
+  from tracks.budget_enactments linked
+  join tracks.budget_enactments e
+    on e.period_id = linked.period_id and e.enacted_on <= linked.enacted_on
+  join tracks.ppa_budget_adjustments x
+    on x.enactment_id = e.id and x.ppa_id = p.id
+  where linked.id = m.enactment_id
+    and ((m.status in ('draft', 'returned') and m.enactment_id is not null)
+      or (m.status in ('submitted', 'issued') and m.stage = 'final'))
+  order by e.enacted_on desc, x.recorded_at desc, x.id desc
+  limit 1
+) adj on true
+where coalesce(ln.line_count, 0) > 0 or tracks.ppa_is_approved(p.id);
+
+revoke insert, update, delete on tracks.v_ppmp_ppa_standing from authenticated;
+grant select on tracks.v_ppmp_ppa_standing to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- v_ppmp_totals — one row per plan
+-- ---------------------------------------------------------------------------
+
+create or replace view tracks.v_ppmp_totals
+with (security_invoker = true) as
+select
+  m.id                                           as ppmp_id,
+  m.aip_id,
+  a.period_id,
+  a.department_id,
+  a.kind,
+  a.fund_id,
+  m.status,
+  m.stage,
+  m.version_no,
+  coalesce(t.total, 0)::numeric(16,2)            as total,
+  coalesce(t.line_count, 0)                      as line_count,
+  coalesce(t.dept_pending, 0)                    as dept_pending,
+  coalesce(t.dept_approved, 0)                   as dept_approved,
+  coalesce(t.bac_pending, 0)                     as bac_pending,
+  coalesce(t.bac_approved, 0)                    as bac_approved,
+  coalesce(t.bac_returned, 0)                    as bac_returned,
+  coalesce(o.over_limit_count, 0)                as over_limit_count
+from tracks.aips a
+join tracks.ppmps m on m.aip_id = a.id
+left join lateral (
+  select sum(i.amount)                                          as total,
+         count(*)                                               as line_count,
+         count(*) filter (where s.dept_status = 'pending')      as dept_pending,
+         count(*) filter (where s.dept_status = 'approved')     as dept_approved,
+         count(*) filter (where s.bac_status = 'pending')       as bac_pending,
+         count(*) filter (where s.bac_status = 'approved')      as bac_approved,
+         count(*) filter (where s.bac_status = 'returned')      as bac_returned
+  from tracks.ppmp_items i
+  join tracks.v_ppmp_item_status s on s.item_id = i.id
+  where i.ppmp_id = m.id
+) t on true
+left join lateral (
+  select count(*) as over_limit_count
+  from tracks.v_ppmp_ppa_standing st
+  where st.ppmp_id = m.id and st.over_limit
+) o on true;
+
+revoke insert, update, delete on tracks.v_ppmp_totals from authenticated;
+grant select on tracks.v_ppmp_totals to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- v_ppmp_rows — one line, ready to render
+-- ---------------------------------------------------------------------------
+--
+-- line_no is computed here and never stored, as item_no is on the AIP: it
+-- renumbers itself when a line is added or removed. A line's sort_order only
+-- means something inside its PPA, so the PPA's own place in the document comes
+-- first. A heading has no lines, so it takes no number and consumes none.
+
+create or replace view tracks.v_ppmp_rows
+with (security_invoker = true) as
+select
+  i.*,
+  row_number() over (
+    partition by i.ppmp_id
+    order by p.sort_order, i.sort_order, i.id
+  )                      as line_no,
+  p.ref_code             as ppa_ref_code,
+  p.description          as ppa_description,
+  p.sort_order           as ppa_sort_order,
+  pm.name                as mode_name,
+  au.full_name           as author_name,
+  s.dept_status,
+  s.bac_status,
+  s.dept_remarks,
+  s.bac_remarks,
+  m.status               as plan_status,
+  m.stage                as plan_stage,
+  m.version_no,
+  a.status               as aip_status,
+  per.status             as period_status
+from tracks.aips a
+join tracks.aip_periods per on per.id = a.period_id
+join tracks.ppmps m         on m.aip_id = a.id
+join tracks.ppmp_items i    on i.ppmp_id = m.id
+join tracks.ppas p          on p.id = i.ppa_id
+join tracks.v_ppmp_item_status s on s.item_id = i.id
+left join tracks.procurement_modes pm on pm.id = i.mode_id
+left join tracks.profiles au on au.id = i.created_by;
+
+revoke insert, update, delete on tracks.v_ppmp_rows from authenticated;
+grant select on tracks.v_ppmp_rows to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 0026_ppmp_workflow.sql
+-- ---------------------------------------------------------------------------
+
+-- 0026_ppmp_workflow.sql — two readings, then it is issued.
+--
+--   draft ──submit_ppmp──▶ submitted ──issue_ppmp──▶ issued
+--     ▲                     │     ▲                    │
+--     │         return_ppmp ▼     │ submit_ppmp        │
+--     │◀─ recall_ppmp ─ returned ─┘                    │
+--     ├◀─ recall_ppmp ─ submitted                      │
+--     └──────────── start_ppmp_update ─────────────────┘
+--
+-- Every function here runs as its owner, so no policy stands behind it and the
+-- views it reads apply no office filter. What a definer function owes you is
+-- written out at its top: who may call it, for which office, and on what status.
+--
+-- WHO. Roles are read with current_role_name(), not has_role(), because
+-- has_role() answers yes for a super administrator. Here that administrator
+-- follows the planning administrator, who neither signs for an office nor reads
+-- for the BAC. Comparing an office with `is distinct from` matters as much: an
+-- account with no office has a null department, and `not (a = null)` is null,
+-- which an IF does not treat as a refusal.
+--
+-- THE ORDER OF THE LOCKS. The plan first, so two people moving it take turns.
+-- Then FOR SHARE on its AIP and period, as open_ppmp does, so a reopen or a
+-- closed period cannot land between the check and the write.
+--
+-- ERRORS. 42501 is a refusal of role, 23514 a rule, P0002 nothing there.
+
+-- ---------------------------------------------------------------------------
+-- review_ppmp_item — one entry point for both readings
+-- ---------------------------------------------------------------------------
+--
+-- The stage follows from the plan's status, not from an argument, so a head
+-- cannot record the BAC's decision by passing a different stage. A later BAC
+-- decision replaces an earlier one: that is how it takes back an approval when
+-- the limit has moved under a line it already read.
+--
+-- A head who returns a line the BAC had approved takes the BAC's approval with
+-- it. Returning thaws the line as withdrawing does, and an approval left
+-- standing would let the corrected figure through unread.
+
+create or replace function tracks.review_ppmp_item(
+  p_item_id  uuid,
+  p_decision text,
+  p_remarks  text default null
+)
+returns tracks.ppmp_item_reviews
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_ppmp_id    uuid;
+  v_department uuid;
+  v_plan       tracks.ppmps;
+  v_period     text;
+  v_stage      text;
+  v_bac_status text;
+  v_remarks    text := nullif(trim(p_remarks), '');
+  v_review     tracks.ppmp_item_reviews;
+  v_cleared    boolean := false;
+begin
+  if p_decision is null or p_decision not in ('approved', 'returned') then
+    raise exception 'Unknown decision %.', p_decision using errcode = '22023';
+  end if;
+
+  select ppmp_id, department_id into v_ppmp_id, v_department
+    from tracks.ppmp_items where id = p_item_id;
+  if not found then
+    raise exception 'Procurement line not found.' using errcode = 'P0002';
+  end if;
+
+  select * into v_plan from tracks.ppmps where id = v_ppmp_id for update;
+
+  select per.status into v_period
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = v_plan.aip_id
+     for share;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be reviewed.'
+      using errcode = '23514';
+  end if;
+
+  v_stage := case
+    when v_plan.status in ('draft', 'returned') then 'department'
+    when v_plan.status = 'submitted' then 'bac'
+  end;
+
+  if v_stage is null then
+    raise exception 'This plan is %. Start an update to review it again.', v_plan.status
+      using errcode = '23514';
+  end if;
+
+  if v_stage = 'department' then
+    if tracks.current_role_name() is distinct from 'dept_head'
+       or v_department is distinct from tracks.current_department_id() then
+      raise exception 'Only the department head of this office reviews its lines.'
+        using errcode = '42501';
+    end if;
+  elsif tracks.current_role_name() is distinct from 'bac_secretariat' then
+    raise exception 'Only the BAC Secretariat reviews a submitted plan.'
+      using errcode = '42501';
+  end if;
+
+  select bac_status into v_bac_status
+    from tracks.v_ppmp_item_status where item_id = p_item_id;
+
+  if v_plan.status = 'returned' and v_bac_status <> 'returned' then
+    raise exception 'While a plan is returned, only the lines the BAC returned can be reviewed.'
+      using errcode = '23514';
+  end if;
+
+  if p_decision = 'returned' and v_remarks is null then
+    raise exception 'Say what needs correcting before sending a line back.'
+      using errcode = '23514';
+  end if;
+
+  insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by)
+  values (p_item_id, v_stage, p_decision, v_remarks, tracks.current_profile_id())
+  returning * into v_review;
+
+  if v_stage = 'department' and p_decision = 'returned' and v_bac_status = 'approved' then
+    insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by)
+    values (p_item_id, 'bac', 'withdrawn', v_remarks, tracks.current_profile_id());
+    v_cleared := true;
+  end if;
+
+  perform tracks.write_audit(
+    case when p_decision = 'approved' then 'PPMP_ITEM_APPROVED' else 'PPMP_ITEM_RETURNED' end,
+    'ppmp_item', p_item_id, null,
+    jsonb_build_object('stage', v_stage, 'remarks', v_remarks,
+                       'bac_approval_withdrawn', v_cleared));
+
+  return v_review;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- withdraw_ppmp_item_approval — how a frozen line thaws
+-- ---------------------------------------------------------------------------
+--
+-- In a draft the entry goes in at both stages, so the changed line is read by
+-- both readers again. On a returned plan it goes in at the department's alone:
+-- the line stands returned by the BAC, which is what keeps it editable there and
+-- keeps it in front of the BAC afterwards, and withdrawing the return would lock
+-- the head out of the line they are correcting.
+
+create or replace function tracks.withdraw_ppmp_item_approval(
+  p_item_id uuid,
+  p_reason  text
+)
+returns void
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_ppmp_id     uuid;
+  v_department  uuid;
+  v_plan        tracks.ppmps;
+  v_period      text;
+  v_dept_status text;
+  v_bac_status  text;
+  v_reason      text := nullif(trim(p_reason), '');
+begin
+  select ppmp_id, department_id into v_ppmp_id, v_department
+    from tracks.ppmp_items where id = p_item_id;
+  if not found then
+    raise exception 'Procurement line not found.' using errcode = 'P0002';
+  end if;
+
+  select * into v_plan from tracks.ppmps where id = v_ppmp_id for update;
+
+  if tracks.current_role_name() is distinct from 'dept_head'
+     or v_department is distinct from tracks.current_department_id() then
+    raise exception 'Only the department head of this office withdraws an approval.'
+      using errcode = '42501';
+  end if;
+
+  select per.status into v_period
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = v_plan.aip_id
+     for share;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be changed.'
+      using errcode = '23514';
+  end if;
+
+  if v_reason is null then
+    raise exception 'A reason is required to withdraw an approval.' using errcode = '23514';
+  end if;
+
+  if v_plan.status not in ('draft', 'returned') then
+    raise exception 'An approval cannot be withdrawn while the plan is %.', v_plan.status
+      using errcode = '23514';
+  end if;
+
+  select dept_status, bac_status into v_dept_status, v_bac_status
+    from tracks.v_ppmp_item_status where item_id = p_item_id;
+
+  if v_plan.status = 'returned' and v_bac_status <> 'returned' then
+    raise exception 'While a plan is returned, only the lines the BAC returned can be changed.'
+      using errcode = '23514';
+  end if;
+
+  if v_dept_status <> 'approved' then
+    raise exception 'This line has no approval to withdraw.' using errcode = '23514';
+  end if;
+
+  insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by)
+  values (p_item_id, 'department', 'withdrawn', v_reason, tracks.current_profile_id());
+
+  if v_plan.status = 'draft' then
+    insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by)
+    values (p_item_id, 'bac', 'withdrawn', v_reason, tracks.current_profile_id());
+  end if;
+
+  perform tracks.write_audit('PPMP_ITEM_WITHDRAWN', 'ppmp_item', p_item_id, null,
+                             jsonb_build_object('plan_status', v_plan.status), v_reason);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- submit_ppmp — the head's signature on the lines
+-- ---------------------------------------------------------------------------
+--
+-- The stage is stamped here, and from here v_ppmp_ppa_standing reads the limit
+-- by it. A draft with an ordinance linked is already held to the enacted figure,
+-- so the question asked below is the one that stands after the stamp.
+--
+-- Partial lines can be saved, so this is where a line has to be whole. A line
+-- procured by administration has no tender to schedule and no market to scope.
+
+create or replace function tracks.submit_ppmp(p_ppmp_id uuid)
+returns tracks.ppmps
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_plan       tracks.ppmps;
+  v_department uuid;
+  v_aip_status text;
+  v_period     text;
+  v_lines      integer;
+  v_count      integer;
+  v_ppas       text;
+  v_stage      text;
+begin
+  select * into v_plan from tracks.ppmps where id = p_ppmp_id for update;
+  if not found then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  select a.department_id, a.status, per.status
+    into v_department, v_aip_status, v_period
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = v_plan.aip_id
+     for share;
+
+  if tracks.current_role_name() is distinct from 'dept_head'
+     or v_department is distinct from tracks.current_department_id() then
+    raise exception 'Only the department head of this office may submit its plan.'
+      using errcode = '42501';
+  end if;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be submitted.'
+      using errcode = '23514';
+  end if;
+
+  if v_plan.status not in ('draft', 'returned') then
+    raise exception 'This plan is already %.', v_plan.status using errcode = '23514';
+  end if;
+
+  if v_aip_status <> 'accepted' then
+    raise exception 'The AIP beneath this plan is %, not accepted. The plan waits for it.', v_aip_status
+      using errcode = '23514';
+  end if;
+
+  select count(*) into v_lines from tracks.ppmp_items where ppmp_id = p_ppmp_id;
+  if v_lines = 0 then
+    raise exception 'Cannot submit a plan with no lines.' using errcode = '23514';
+  end if;
+
+  -- The head signs for every line, not for the folder.
+  select count(*) into v_count
+    from tracks.ppmp_items i
+    join tracks.v_ppmp_item_status s on s.item_id = i.id
+   where i.ppmp_id = p_ppmp_id and s.dept_status <> 'approved';
+  if v_count > 0 then
+    raise exception 'Approve every line before submitting: % still waiting.', v_count
+      using errcode = '23514';
+  end if;
+
+  select string_agg(coalesce(p.ref_code, p.description), ', ' order by p.sort_order) into v_ppas
+    from tracks.ppas p
+   where p.aip_id = v_plan.aip_id
+     and exists (select 1 from tracks.ppmp_items i
+                  where i.ppmp_id = p_ppmp_id and i.ppa_id = p.id)
+     and not tracks.ppa_is_approved(p.id);
+  if v_ppas is not null then
+    raise exception 'City Planning has not approved the PPA these lines stand under: %.', v_ppas
+      using errcode = '23514';
+  end if;
+
+  select string_agg(
+           format('%s (programmed %s, limit %s)',
+                  coalesce(ref_code, description), programmed, limit_amount),
+           ', ' order by ppa_sort_order) into v_ppas
+    from tracks.v_ppmp_ppa_standing
+   where ppmp_id = p_ppmp_id and over_limit;
+  if v_ppas is not null then
+    raise exception 'Lines exceed the limit on: %.', v_ppas using errcode = '23514';
+  end if;
+
+  select count(*) into v_count
+    from tracks.ppmp_items i
+   where i.ppmp_id = p_ppmp_id
+     and (i.delivery_start is null
+          or coalesce(trim(i.source_of_funds), '') = ''
+          or i.amount = 0
+          or (not i.by_administration
+              and (i.mode_id is null
+                   or i.pre_procurement_conference is null
+                   or i.procurement_start is null
+                   or i.procurement_end is null
+                   or not i.market_scoping_attached)));
+  if v_count > 0 then
+    raise exception '% line(s) are incomplete.', v_count using errcode = '23514';
+  end if;
+
+  if v_plan.version_no > 1 then
+    select count(*) into v_count
+      from tracks.ppmp_items i
+     where i.ppmp_id = p_ppmp_id
+       and i.changed_in_version = v_plan.version_no
+       and coalesce(trim(i.remarks), '') = '';
+    if v_count > 0 then
+      raise exception '% line(s) changed in this update need the basis of change in the remarks.', v_count
+        using errcode = '23514';
+    end if;
+  end if;
+
+  v_stage := case when v_plan.enactment_id is not null then 'final' else 'indicative' end;
+
+  update tracks.ppmps
+     set status       = 'submitted',
+         stage        = v_stage,
+         submitted_at = now(),
+         submitted_by = tracks.current_profile_id()
+   where id = p_ppmp_id
+   returning * into v_plan;
+
+  perform tracks.write_audit('PPMP_SUBMITTED', 'ppmp', p_ppmp_id, null,
+    jsonb_build_object('stage', v_stage, 'version_no', v_plan.version_no, 'line_count', v_lines));
+
+  return v_plan;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- return_ppmp — the BAC reads the whole plan, then sends it back
+-- ---------------------------------------------------------------------------
+--
+-- Marking a line returned leaves the plan submitted, so that the BAC can keep
+-- reading. The department's entry is what unfreezes each returned line, and it
+-- carries what the BAC said, because that is what the head has to act on.
+
+create or replace function tracks.return_ppmp(p_ppmp_id uuid)
+returns tracks.ppmps
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_plan   tracks.ppmps;
+  v_period text;
+  v_count  integer;
+begin
+  select * into v_plan from tracks.ppmps where id = p_ppmp_id for update;
+  if not found then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  if tracks.current_role_name() is distinct from 'bac_secretariat' then
+    raise exception 'Only the BAC Secretariat sends a plan back.' using errcode = '42501';
+  end if;
+
+  select per.status into v_period
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = v_plan.aip_id
+     for share;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be sent back.'
+      using errcode = '23514';
+  end if;
+
+  if v_plan.status <> 'submitted' then
+    raise exception 'Only a submitted plan can be sent back. This one is %.', v_plan.status
+      using errcode = '23514';
+  end if;
+
+  insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by)
+  select s.item_id, 'department', 'withdrawn', s.bac_remarks, tracks.current_profile_id()
+    from tracks.v_ppmp_item_status s
+   where s.ppmp_id = p_ppmp_id and s.bac_status = 'returned';
+
+  get diagnostics v_count = row_count;
+  if v_count = 0 then
+    raise exception 'No line is marked returned, so there is nothing to send back.'
+      using errcode = '23514';
+  end if;
+
+  update tracks.ppmps set status = 'returned' where id = p_ppmp_id returning * into v_plan;
+
+  perform tracks.write_audit('PPMP_RETURNED', 'ppmp', p_ppmp_id, null,
+                             jsonb_build_object('returned_lines', v_count));
+
+  return v_plan;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- recall_ppmp — the head takes it back
+-- ---------------------------------------------------------------------------
+--
+-- Every review entry stays. A line the BAC returned is still returned, and one
+-- it approved is still approved, so nobody reads again what did not change.
+
+create or replace function tracks.recall_ppmp(p_ppmp_id uuid, p_reason text)
+returns tracks.ppmps
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_plan       tracks.ppmps;
+  v_department uuid;
+  v_period     text;
+  v_from       text;
+  v_reason     text := nullif(trim(p_reason), '');
+begin
+  select * into v_plan from tracks.ppmps where id = p_ppmp_id for update;
+  if not found then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  select a.department_id, per.status into v_department, v_period
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = v_plan.aip_id
+     for share;
+
+  if tracks.current_role_name() is distinct from 'dept_head'
+     or v_department is distinct from tracks.current_department_id() then
+    raise exception 'Only the department head of this office may recall its plan.'
+      using errcode = '42501';
+  end if;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be recalled.'
+      using errcode = '23514';
+  end if;
+
+  if v_reason is null then
+    raise exception 'A reason is required to recall a plan.' using errcode = '23514';
+  end if;
+
+  if v_plan.status not in ('submitted', 'returned') then
+    raise exception 'Only a submitted or returned plan can be recalled. This one is %.', v_plan.status
+      using errcode = '23514';
+  end if;
+
+  v_from := v_plan.status;
+
+  update tracks.ppmps set status = 'draft' where id = p_ppmp_id returning * into v_plan;
+
+  perform tracks.write_audit('PPMP_RECALLED', 'ppmp', p_ppmp_id,
+                             jsonb_build_object('status', v_from), null, v_reason);
+
+  return v_plan;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- issue_ppmp — the snapshot, and the end of the line
+-- ---------------------------------------------------------------------------
+--
+-- The limit is asked again because it can move after the lines were read. If it
+-- has, the BAC returns a line it had approved and sends the plan back.
+--
+-- The snapshot holds values, not pointers: a mode renamed next year must not
+-- rewrite a plan issued this year, so reprinting No. 1 gives the original. Money
+-- and quantities are written as text, so that nothing between here and the
+-- printed form can read them through a float.
+
+create or replace function tracks.issue_ppmp(p_ppmp_id uuid)
+returns tracks.ppmps
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_plan       tracks.ppmps;
+  v_year       integer;
+  v_office     text;
+  v_aip_status text;
+  v_period     text;
+  v_count      integer;
+  v_ppas       text;
+  v_total      numeric(16,2);
+  v_rows       jsonb;
+begin
+  select * into v_plan from tracks.ppmps where id = p_ppmp_id for update;
+  if not found then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  if tracks.current_role_name() is distinct from 'bac_secretariat' then
+    raise exception 'Only the BAC Secretariat issues a plan.' using errcode = '42501';
+  end if;
+
+  select a.status, per.status, per.year, d.display_name
+    into v_aip_status, v_period, v_year, v_office
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+    join tracks.departments d   on d.id = a.department_id
+   where a.id = v_plan.aip_id
+     for share of a, per;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be issued.'
+      using errcode = '23514';
+  end if;
+
+  if v_plan.status <> 'submitted' then
+    raise exception 'Only a submitted plan can be issued. This one is %.', v_plan.status
+      using errcode = '23514';
+  end if;
+
+  if v_aip_status <> 'accepted' then
+    raise exception 'The AIP beneath this plan is %, not accepted. The plan waits for it.', v_aip_status
+      using errcode = '23514';
+  end if;
+
+  select count(*) into v_count
+    from tracks.v_ppmp_item_status s
+   where s.ppmp_id = p_ppmp_id and s.bac_status <> 'approved';
+  if v_count > 0 then
+    raise exception '% line(s) are not approved by the BAC Secretariat.', v_count
+      using errcode = '23514';
+  end if;
+
+  select string_agg(coalesce(p.ref_code, p.description), ', ' order by p.sort_order) into v_ppas
+    from tracks.ppas p
+   where p.aip_id = v_plan.aip_id
+     and exists (select 1 from tracks.ppmp_items i
+                  where i.ppmp_id = p_ppmp_id and i.ppa_id = p.id)
+     and not tracks.ppa_is_approved(p.id);
+  if v_ppas is not null then
+    raise exception 'City Planning has not approved the PPA these lines stand under: %.', v_ppas
+      using errcode = '23514';
+  end if;
+
+  select string_agg(
+           format('%s (programmed %s, limit %s)',
+                  coalesce(ref_code, description), programmed, limit_amount),
+           ', ' order by ppa_sort_order) into v_ppas
+    from tracks.v_ppmp_ppa_standing
+   where ppmp_id = p_ppmp_id and over_limit;
+  if v_ppas is not null then
+    raise exception 'Lines exceed the limit on: %.', v_ppas using errcode = '23514';
+  end if;
+
+  select total into v_total from tracks.v_ppmp_totals where ppmp_id = p_ppmp_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id',                         r.id,
+           'line_no',                    r.line_no,
+           'ppa_id',                     r.ppa_id,
+           'ppa_ref_code',               r.ppa_ref_code,
+           'ppa_description',            r.ppa_description,
+           'description',                r.description,
+           'procurement_type',           r.procurement_type,
+           'by_administration',          r.by_administration,
+           'lot_label',                  r.lot_label,
+           'quantity',                   r.quantity::text,
+           'unit',                       r.unit,
+           'size_spec',                  r.size_spec,
+           'mode_name',                  r.mode_name,
+           'pre_procurement_conference', r.pre_procurement_conference,
+           'procurement_start',          r.procurement_start,
+           'procurement_end',            r.procurement_end,
+           'delivery_start',             r.delivery_start,
+           'delivery_end',               r.delivery_end,
+           'source_of_funds',            r.source_of_funds,
+           'amount',                     r.amount::text,
+           'supporting_documents',       r.supporting_documents,
+           'market_scoping_attached',    r.market_scoping_attached,
+           'remarks',                    r.remarks
+         ) order by r.line_no), '[]'::jsonb)
+    into v_rows
+    from tracks.v_ppmp_rows r
+   where r.ppmp_id = p_ppmp_id;
+
+  insert into tracks.ppmp_versions (ppmp_id, version_no, stage, issued_by, snapshot)
+  values (p_ppmp_id, v_plan.version_no, v_plan.stage, tracks.current_profile_id(),
+          jsonb_build_object(
+            'fiscal_year', v_year,
+            'department',  v_office,
+            'stage',       v_plan.stage,
+            'version_no',  v_plan.version_no,
+            'total',       v_total::text,
+            'rows',        v_rows));
+
+  update tracks.ppmps
+     set status    = 'issued',
+         issued_at = now(),
+         issued_by = tracks.current_profile_id()
+   where id = p_ppmp_id
+   returning * into v_plan;
+
+  perform tracks.write_audit('PPMP_ISSUED', 'ppmp', p_ppmp_id, null,
+    jsonb_build_object('version_no', v_plan.version_no, 'stage', v_plan.stage,
+                       'total', v_total::text));
+
+  return v_plan;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- start_ppmp_update — the next number
+-- ---------------------------------------------------------------------------
+--
+-- Lines keep their approvals, so an update of 3 lines in 200 means 3 lines read.
+-- No review is reset: changing a line goes through withdrawing its approval.
+
+create or replace function tracks.start_ppmp_update(p_ppmp_id uuid, p_reason text)
+returns tracks.ppmps
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_plan       tracks.ppmps;
+  v_department uuid;
+  v_period     text;
+  v_reason     text := nullif(trim(p_reason), '');
+begin
+  select * into v_plan from tracks.ppmps where id = p_ppmp_id for update;
+  if not found then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  select a.department_id, per.status into v_department, v_period
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+   where a.id = v_plan.aip_id
+     for share;
+
+  if tracks.current_role_name() is distinct from 'dept_head'
+     or v_department is distinct from tracks.current_department_id() then
+    raise exception 'Only the department head of this office may start an update.'
+      using errcode = '42501';
+  end if;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. This plan can no longer be updated.'
+      using errcode = '23514';
+  end if;
+
+  if v_reason is null then
+    raise exception 'A reason is required to start an update.' using errcode = '23514';
+  end if;
+
+  if v_plan.status <> 'issued' then
+    raise exception 'Only an issued plan can be updated. This one is %.', v_plan.status
+      using errcode = '23514';
+  end if;
+
+  update tracks.ppmps
+     set status     = 'draft',
+         version_no = version_no + 1,
+         stage      = null
+   where id = p_ppmp_id
+   returning * into v_plan;
+
+  perform tracks.write_audit('PPMP_UPDATE_STARTED', 'ppmp', p_ppmp_id, null,
+                             jsonb_build_object('version_no', v_plan.version_no), v_reason);
+
+  return v_plan;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Execute
+-- ---------------------------------------------------------------------------
+
+revoke execute on function tracks.review_ppmp_item(uuid, text, text)         from public;
+revoke execute on function tracks.withdraw_ppmp_item_approval(uuid, text)    from public;
+revoke execute on function tracks.submit_ppmp(uuid)                          from public;
+revoke execute on function tracks.return_ppmp(uuid)                          from public;
+revoke execute on function tracks.recall_ppmp(uuid, text)                    from public;
+revoke execute on function tracks.issue_ppmp(uuid)                           from public;
+revoke execute on function tracks.start_ppmp_update(uuid, text)              from public;
+
+grant execute on function tracks.review_ppmp_item(uuid, text, text)          to authenticated;
+grant execute on function tracks.withdraw_ppmp_item_approval(uuid, text)     to authenticated;
+grant execute on function tracks.submit_ppmp(uuid)                           to authenticated;
+grant execute on function tracks.return_ppmp(uuid)                           to authenticated;
+grant execute on function tracks.recall_ppmp(uuid, text)                     to authenticated;
+grant execute on function tracks.issue_ppmp(uuid)                            to authenticated;
+grant execute on function tracks.start_ppmp_update(uuid, text)               to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 0027_ppmp_enactment.sql
+-- ---------------------------------------------------------------------------
+
+-- 0027_ppmp_enactment.sql — the enacted budget stands beside the AIP.
+--
+-- The Council approves the AIP; the appropriation ordinance that follows may
+-- fund a PPA at another figure. That figure is recorded here, beside the AIP and
+-- never over it, and a plan linked to the ordinance is held to it
+-- (v_ppmp_ppa_standing reads the limit; nothing here computes one).
+--
+-- WHO. require_role(), which passes a super administrator as it does the
+-- planning administrator. Budget records what the ordinance says; neither the
+-- BAC nor an office does.
+--
+-- THE LOCKS. A link takes each plan FOR UPDATE, in id order so two links over
+-- overlapping plans cannot wait on each other, and so a link cannot land between
+-- submit_ppmp's limit check and its stage stamp: submit_ppmp holds the same
+-- row lock from its first line. The period is then held FOR SHARE, as the plan
+-- functions hold it, so a period cannot close under the write.
+--
+-- ERRORS. 42501 is a refusal of role, 23514 a rule, P0002 nothing there.
+
+-- ---------------------------------------------------------------------------
+-- record_budget_enactment
+-- ---------------------------------------------------------------------------
+--
+-- A period may hold several: a supplemental budget is an ordinance of its own.
+
+create or replace function tracks.record_budget_enactment(
+  p_period_id    uuid,
+  p_ordinance_no text,
+  p_enacted_on   date,
+  p_remarks      text default null
+)
+returns tracks.budget_enactments
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_period    text;
+  v_ordinance text := nullif(trim(p_ordinance_no), '');
+  v_row       tracks.budget_enactments;
+begin
+  perform tracks.require_role(array['budget', 'planning_admin']);
+
+  select status into v_period from tracks.aip_periods where id = p_period_id for share;
+  if not found then
+    raise exception 'AIP period not found.' using errcode = 'P0002';
+  end if;
+
+  if v_period = 'closed' then
+    raise exception 'The period is closed. No enactment can be recorded in it.'
+      using errcode = '23514';
+  end if;
+
+  if v_ordinance is null then
+    raise exception 'The ordinance number is required.' using errcode = '23514';
+  end if;
+
+  if p_enacted_on is null then
+    raise exception 'The date of enactment is required.' using errcode = '23514';
+  end if;
+
+  insert into tracks.budget_enactments (period_id, ordinance_no, enacted_on, remarks, recorded_by)
+  values (p_period_id, v_ordinance, p_enacted_on, nullif(trim(p_remarks), ''),
+          tracks.current_profile_id())
+  returning * into v_row;
+
+  perform tracks.write_audit('BUDGET_ENACTMENT_RECORDED', 'budget_enactment', v_row.id, null,
+    jsonb_build_object('period_id', p_period_id, 'ordinance_no', v_row.ordinance_no,
+                       'enacted_on', v_row.enacted_on));
+
+  return v_row;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- record_ppa_budget_adjustment
+-- ---------------------------------------------------------------------------
+--
+-- Append-only. A correction is a later entry; the latest stands. A limit of 0 is
+-- a limit: it says the ordinance funded nothing, which is not the same as
+-- saying nothing.
+
+create or replace function tracks.record_ppa_budget_adjustment(
+  p_enactment_id  uuid,
+  p_ppa_id        uuid,
+  p_enacted_limit numeric,
+  p_reason        text
+)
+returns tracks.ppa_budget_adjustments
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_enactment tracks.budget_enactments;
+  v_period    text;
+  v_kind      text;
+  v_ppa_per   uuid;
+  v_reason    text := nullif(trim(p_reason), '');
+  v_row       tracks.ppa_budget_adjustments;
+begin
+  perform tracks.require_role(array['budget', 'planning_admin']);
+
+  select * into v_enactment from tracks.budget_enactments where id = p_enactment_id;
+  if not found then
+    raise exception 'Enactment not found.' using errcode = 'P0002';
+  end if;
+
+  select status into v_period from tracks.aip_periods where id = v_enactment.period_id for share;
+  if v_period = 'closed' then
+    raise exception 'The period is closed. No adjustment can be recorded in it.'
+      using errcode = '23514';
+  end if;
+
+  select p.row_kind, a.period_id into v_kind, v_ppa_per
+    from tracks.ppas p join tracks.aips a on a.id = p.aip_id
+   where p.id = p_ppa_id;
+  if not found then
+    raise exception 'PPA not found.' using errcode = 'P0002';
+  end if;
+
+  if v_kind <> 'ppa' then
+    raise exception 'A heading carries no money, so it takes no limit.' using errcode = '23514';
+  end if;
+
+  if v_ppa_per <> v_enactment.period_id then
+    raise exception 'This PPA belongs to another period than the enactment.' using errcode = '23514';
+  end if;
+
+  if p_enacted_limit is null then
+    raise exception 'The enacted limit is required.' using errcode = '23514';
+  end if;
+
+  if p_enacted_limit < 0 then
+    raise exception 'The enacted limit cannot be negative.' using errcode = '23514';
+  end if;
+
+  if v_reason is null then
+    raise exception 'A reason is required for an adjustment.' using errcode = '23514';
+  end if;
+
+  insert into tracks.ppa_budget_adjustments
+    (enactment_id, ppa_id, enacted_limit, reason, recorded_by)
+  values (p_enactment_id, p_ppa_id, p_enacted_limit, v_reason, tracks.current_profile_id())
+  returning * into v_row;
+
+  perform tracks.write_audit('PPA_BUDGET_ADJUSTED', 'ppa_budget_adjustment', v_row.id, null,
+    jsonb_build_object('enactment_id', p_enactment_id, 'ppa_id', p_ppa_id,
+                       'enacted_limit', v_row.enacted_limit),
+    v_reason);
+
+  return v_row;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- link_ppmp_enactment
+-- ---------------------------------------------------------------------------
+--
+-- States that the ordinance covers these plans. A plan holds one link, so
+-- linking again replaces it, and the audit entry holds the ordinance it
+-- replaced. Linking never restamps a plan: which version is being read is
+-- fixed when it is submitted. Returns how many plans changed.
+--
+-- All or nothing: one plan in the wrong period, or none at all, and no plan is
+-- linked.
+
+create or replace function tracks.link_ppmp_enactment(
+  p_enactment_id uuid,
+  p_ppmp_ids     uuid[]
+)
+returns integer
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_enactment tracks.budget_enactments;
+  v_period    text;
+  v_ids       uuid[];
+  v_found     integer;
+  v_wrong     integer;
+  v_plan      tracks.ppmps;
+  v_changed   integer := 0;
+begin
+  perform tracks.require_role(array['budget', 'planning_admin']);
+
+  select * into v_enactment from tracks.budget_enactments where id = p_enactment_id;
+  if not found then
+    raise exception 'Enactment not found.' using errcode = 'P0002';
+  end if;
+
+  select coalesce(array_agg(distinct x), '{}') into v_ids
+    from unnest(p_ppmp_ids) x where x is not null;
+  if cardinality(v_ids) = 0 then
+    raise exception 'Name at least one plan to link.' using errcode = '23514';
+  end if;
+
+  -- The plans first, in id order.
+  perform 1 from tracks.ppmps where id = any (v_ids) order by id for update;
+
+  select per.status into v_period
+    from tracks.aip_periods per where per.id = v_enactment.period_id for share;
+  if v_period = 'closed' then
+    raise exception 'The period is closed. No plan can be linked in it.' using errcode = '23514';
+  end if;
+
+  select count(*), count(*) filter (where a.period_id <> v_enactment.period_id)
+    into v_found, v_wrong
+    from tracks.ppmps m join tracks.aips a on a.id = m.aip_id
+   where m.id = any (v_ids);
+
+  if v_found <> cardinality(v_ids) then
+    raise exception 'Procurement plan not found.' using errcode = 'P0002';
+  end if;
+
+  if v_wrong > 0 then
+    raise exception '% plan(s) belong to another period than this enactment.', v_wrong
+      using errcode = '23514';
+  end if;
+
+  for v_plan in
+    select * from tracks.ppmps
+     where id = any (v_ids) and enactment_id is distinct from p_enactment_id
+     order by id
+  loop
+    update tracks.ppmps set enactment_id = p_enactment_id where id = v_plan.id;
+
+    perform tracks.write_audit('PPMP_ENACTMENT_LINKED', 'ppmp', v_plan.id,
+      jsonb_build_object('enactment_id', v_plan.enactment_id),
+      jsonb_build_object('enactment_id', p_enactment_id, 'plan_status', v_plan.status));
+
+    v_changed := v_changed + 1;
+  end loop;
+
+  return v_changed;
+end;
+$$;
+
+revoke execute on function tracks.record_budget_enactment(uuid, text, date, text)            from public;
+revoke execute on function tracks.record_ppa_budget_adjustment(uuid, uuid, numeric, text)    from public;
+revoke execute on function tracks.link_ppmp_enactment(uuid, uuid[])                          from public;
+
+grant execute on function tracks.record_budget_enactment(uuid, text, date, text)             to authenticated;
+grant execute on function tracks.record_ppa_budget_adjustment(uuid, uuid, numeric, text)     to authenticated;
+grant execute on function tracks.link_ppmp_enactment(uuid, uuid[])                           to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 0028_ppmp_demo.sql
+-- ---------------------------------------------------------------------------
+
+-- 0028_ppmp_demo.sql — procurement plans in the demo year.
+--
+-- Four of the demo year's accepted documents gain a plan, in the order the
+-- offices stand in the programme: one issued as a Final at version 2 (it was
+-- issued as an Indicative first, and updated once the appropriation ordinance
+-- was enacted), one issued as an Indicative, one the BAC Secretariat has sent
+-- back, and one still a draft. The last accepted document is always left
+-- unopened, because opening a plan is something the demonstration has to be
+-- able to show being done.
+--
+-- NO ONE IS SIGNED IN when the seed runs, so it writes the tables directly
+-- from inside a definer function rather than calling the workflow functions,
+-- which judge the caller. What it writes is the state those functions leave:
+-- the issued versions carry a snapshot built by the same query issue_ppmp
+-- uses, so reprinting a demo version works the way reprinting a real one does,
+-- and the review log is written so that every status reads as it would have
+-- after the real sequence.
+--
+-- Everything is reached through the demo period the caller names, as the rest
+-- of the demo is. Nothing here touches a row of another period.
+
+-- ---------------------------------------------------------------------------
+-- 1. The clear-out reaches an adjustment by its PPA as well as its ordinance
+-- ---------------------------------------------------------------------------
+--
+-- An adjustment is found through the enactment it was recorded under, and that
+-- enactment is not necessarily the demo year's: a row under a real ordinance
+-- that names a demo PPA would survive, and then block the deletion of the demo
+-- document it points at (RESTRICT). Both routes are scoped to the demo year;
+-- the real ordinance itself is never touched.
+
+create or replace function tracks.delete_demo_ppmp_data()
+returns void
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+begin
+  delete from tracks.ppmp_versions where ppmp_id in (
+    select m.id from tracks.ppmps m
+    join tracks.aips a on a.id = m.aip_id
+    join tracks.aip_periods per on per.id = a.period_id
+    where per.is_demo);
+
+  delete from tracks.ppmp_item_reviews where item_id in (
+    select i.id from tracks.ppmp_items i
+    join tracks.aips a on a.id = i.aip_id
+    join tracks.aip_periods per on per.id = a.period_id
+    where per.is_demo);
+
+  delete from tracks.ppmp_items where aip_id in (
+    select a.id from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+    where per.is_demo);
+
+  delete from tracks.ppmps where aip_id in (
+    select a.id from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+    where per.is_demo);
+
+  delete from tracks.ppa_budget_adjustments where enactment_id in (
+    select e.id from tracks.budget_enactments e
+    join tracks.aip_periods per on per.id = e.period_id
+    where per.is_demo);
+
+  delete from tracks.ppa_budget_adjustments where ppa_id in (
+    select p.id from tracks.ppas p
+    join tracks.aips a on a.id = p.aip_id
+    join tracks.aip_periods per on per.id = a.period_id
+    where per.is_demo);
+
+  delete from tracks.budget_enactments where period_id in (
+    select id from tracks.aip_periods where is_demo);
+end;
+$$;
+
+revoke execute on function tracks.delete_demo_ppmp_data() from public;
+
+-- ---------------------------------------------------------------------------
+-- 2. Lines
+-- ---------------------------------------------------------------------------
+--
+-- Six lines a plan may draw from, each a share of the limit of the PPA it
+-- stands under (MOOE + CO of the AIP row). The shares on a PPA add up to less
+-- than the whole, so no plan can be over its limit by rounding. PPA 1 of a demo
+-- document is salaries, which are not procured, so lines stand under 2, 3 and 4.
+
+create or replace function tracks.demo_ppmp_add_lines(
+  p_ppmp_id uuid,
+  p_lines   integer[],
+  p_year    integer,
+  p_author  uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_aip  uuid;
+  v_dept uuid;
+begin
+  select m.aip_id, a.department_id into v_aip, v_dept
+    from tracks.ppmps m join tracks.aips a on a.id = m.aip_id
+   where m.id = p_ppmp_id;
+
+  insert into tracks.ppmp_items (
+    ppmp_id, aip_id, ppa_id, department_id, description, procurement_type,
+    by_administration, quantity, unit, size_spec, mode_id,
+    pre_procurement_conference, procurement_start, procurement_end,
+    delivery_start, delivery_end, source_of_funds, unit_cost,
+    supporting_documents, market_scoping_attached, remarks, sort_order, created_by)
+  select
+    p_ppmp_id, v_aip, p.id, v_dept, c.description, c.ptype,
+    c.admin, c.qty, c.unit, c.size_spec,
+    (select pm.id from tracks.procurement_modes pm where pm.name = c.mode_name),
+    case when c.admin then null else c.ppc end,
+    case when c.admin then null else make_date(p_year, c.ps, 1) end,
+    case when c.admin then null else make_date(p_year, c.pe, 1) end,
+    make_date(p_year, c.ds, 1), make_date(p_year, c.de, 1),
+    'General Fund',
+    -- Rounded down: the share is a ceiling, and a cent over would not be.
+    floor((p.amount_mooe + p.amount_co) * c.share / c.qty * 100) / 100,
+    c.docs, not c.admin, c.remarks, c.n, p_author
+  from (values
+    (1, 2, 'Common-use office supplies and consumables', 'goods_gss', false,
+        12::numeric, 'lot', 'Per approved technical specifications', 'Small Value Procurement', false,
+        2, 3, 4, 12, 0.30::numeric, array['Approved PPMP', 'Price monitoring report'], null::text),
+    (2, 2, 'Repair and maintenance of the office building', 'infrastructure', true,
+        1, 'lot', null, null, null,
+        1, 1, 3, 10, 0.35, array['Program of work'], 'Undertaken by administration.'),
+    (3, 3, 'Training venue, meals and learning materials', 'goods', false,
+        4, 'batch', 'Per approved training design', 'Small Value Procurement', false,
+        3, 3, 5, 11, 0.60, array['Approved training design', 'Price monitoring report'], null),
+    (4, 4, 'Desktop computers and peripherals', 'goods', false,
+        20, 'unit', 'Minimum specifications per the ICT office', 'Competitive Bidding', true,
+        2, 4, 6, 7, 0.40, array['Approved PPMP', 'Technical specifications'], null),
+    (5, 4, 'Construction of an office annex', 'infrastructure', false,
+        1, 'lot', 'Per approved plans and detailed estimates', 'Competitive Bidding', true,
+        2, 5, 7, 12, 0.45, array['Detailed engineering design', 'Program of work'], null),
+    (6, 4, 'Consulting services for records digitisation', 'consulting', false,
+        1, 'lot', 'Per approved terms of reference', 'Small Value Procurement', false,
+        6, 7, 8, 11, 0.05, array['Terms of reference'],
+        'Added once the ordinance was enacted, to be paid from the funded balance.')
+  ) as c(n, ppa_ord, description, ptype, admin, qty, unit, size_spec, mode_name, ppc,
+         ps, pe, ds, de, share, docs, remarks)
+  join tracks.ppas p
+    on p.aip_id = v_aip and p.row_kind = 'ppa'
+   and right(p.ref_code, 3) = lpad(c.ppa_ord::text, 3, '0') ::text
+  where c.n = any (p_lines);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 3. Reading the lines
+-- ---------------------------------------------------------------------------
+--
+-- One entry per line at the stage named, so the latest entry per (line, stage)
+-- is what the status view reads. A line is passed in with the decision it
+-- takes, so the returned plan's one rejected line is written here and not
+-- patched after.
+
+create or replace function tracks.demo_ppmp_read_lines(
+  p_ppmp_id  uuid,
+  p_stage    text,
+  p_decision text,
+  p_by       uuid,
+  p_at       timestamptz,
+  p_remarks  text default null,
+  p_only     integer default null,
+  p_except   boolean default false
+)
+returns void
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+begin
+  insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by, reviewed_at)
+  select i.id, p_stage, p_decision, p_remarks, p_by, p_at
+    from tracks.ppmp_items i
+    join tracks.v_ppmp_rows r on r.id = i.id
+   where i.ppmp_id = p_ppmp_id
+     and (p_only is null or (r.line_no = p_only) <> p_except);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Issuing, as issue_ppmp writes it
+-- ---------------------------------------------------------------------------
+--
+-- The same query as issue_ppmp over the same view, so the snapshot has the same
+-- keys and the same text-typed money. A change to one belongs in the other.
+
+create or replace function tracks.demo_ppmp_issue(
+  p_ppmp_id   uuid,
+  p_issued_at timestamptz,
+  p_issued_by uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_plan   tracks.ppmps;
+  v_year   integer;
+  v_office text;
+  v_total  numeric(16,2);
+  v_rows   jsonb;
+begin
+  select * into v_plan from tracks.ppmps where id = p_ppmp_id;
+
+  select per.year, d.display_name into v_year, v_office
+    from tracks.aips a
+    join tracks.aip_periods per on per.id = a.period_id
+    join tracks.departments d   on d.id = a.department_id
+   where a.id = v_plan.aip_id;
+
+  select total into v_total from tracks.v_ppmp_totals where ppmp_id = p_ppmp_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id',                         r.id,
+           'line_no',                    r.line_no,
+           'ppa_id',                     r.ppa_id,
+           'ppa_ref_code',               r.ppa_ref_code,
+           'ppa_description',            r.ppa_description,
+           'description',                r.description,
+           'procurement_type',           r.procurement_type,
+           'by_administration',          r.by_administration,
+           'lot_label',                  r.lot_label,
+           'quantity',                   r.quantity::text,
+           'unit',                       r.unit,
+           'size_spec',                  r.size_spec,
+           'mode_name',                  r.mode_name,
+           'pre_procurement_conference', r.pre_procurement_conference,
+           'procurement_start',          r.procurement_start,
+           'procurement_end',            r.procurement_end,
+           'delivery_start',             r.delivery_start,
+           'delivery_end',               r.delivery_end,
+           'source_of_funds',            r.source_of_funds,
+           'amount',                     r.amount::text,
+           'supporting_documents',       r.supporting_documents,
+           'market_scoping_attached',    r.market_scoping_attached,
+           'remarks',                    r.remarks
+         ) order by r.line_no), '[]'::jsonb)
+    into v_rows
+    from tracks.v_ppmp_rows r
+   where r.ppmp_id = p_ppmp_id;
+
+  insert into tracks.ppmp_versions (ppmp_id, version_no, stage, issued_at, issued_by, snapshot)
+  values (p_ppmp_id, v_plan.version_no, v_plan.stage, p_issued_at, p_issued_by,
+          jsonb_build_object(
+            'fiscal_year', v_year,
+            'department',  v_office,
+            'stage',       v_plan.stage,
+            'version_no',  v_plan.version_no,
+            'total',       v_total::text,
+            'rows',        v_rows));
+
+  update tracks.ppmps
+     set status = 'issued', issued_at = p_issued_at, issued_by = p_issued_by
+   where id = p_ppmp_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5. seed_demo_ppmp
+-- ---------------------------------------------------------------------------
+
+create or replace function tracks.seed_demo_ppmp(p_period_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = tracks, public
+as $$
+declare
+  v_year    integer;
+  v_planner uuid := tracks.demo_profile('planning',   'Perla Villanueva (demo)');
+  v_head    uuid := tracks.demo_profile('head',       'Hector Lim (demo)');
+  v_enc     uuid := tracks.demo_profile('encoder',    'Elena Cruz (demo)');
+  v_budget  uuid := tracks.demo_profile('budget',     'Benito Ramos (demo)');
+  v_bac     uuid := tracks.demo_profile('bac',        'Bernadette Soriano (demo)');
+  v_total   integer;
+  v_ppmp    uuid;
+  v_enact   uuid;
+  v_ppa     uuid;
+  v_ppa_lim numeric(16,2);
+  v_doc     record;
+begin
+  select year into v_year from tracks.aip_periods where id = p_period_id and is_demo;
+  if v_year is null then
+    raise exception 'The period is not a demo period.' using errcode = '22023';
+  end if;
+
+  select count(*) into v_total
+    from tracks.aips ai where ai.period_id = p_period_id and ai.status = 'accepted';
+
+  for v_doc in
+    select x.id as aip_id, x.rn
+      from (select ai.id,
+                   row_number() over (order by s.sort_order, dep.sort_order, dep.id) as rn
+              from tracks.aips ai
+              join tracks.departments dep on dep.id = ai.department_id
+              join tracks.sectors s on s.id = dep.sector_id
+             where ai.period_id = p_period_id and ai.status = 'accepted') x
+     where x.rn <= 4 and x.rn < v_total
+     order by x.rn
+  loop
+    insert into tracks.ppmps (aip_id, opened_at, opened_by)
+    values (v_doc.aip_id, make_timestamptz(v_year, 4, 10, 9, 0, 0), v_planner)
+    returning id into v_ppmp;
+
+    if v_doc.rn = 1 then
+      -- Issued as an Indicative at version 1, updated, and issued as the Final.
+      perform tracks.demo_ppmp_add_lines(v_ppmp, array[1, 2, 3, 4, 5], v_year, v_enc);
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'department', 'approved', v_head,
+        make_timestamptz(v_year, 5, 5, 10, 0, 0), 'Checked against the PPMP.');
+      update tracks.ppmps
+         set status = 'submitted', stage = 'indicative',
+             submitted_at = make_timestamptz(v_year, 5, 6, 9, 0, 0), submitted_by = v_head
+       where id = v_ppmp;
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'bac', 'approved', v_bac,
+        make_timestamptz(v_year, 5, 15, 14, 0, 0));
+      perform tracks.demo_ppmp_issue(v_ppmp, make_timestamptz(v_year, 5, 20, 11, 0, 0), v_bac);
+
+      -- The ordinance is enacted; the equipment line is funded below its AIP figure.
+      insert into tracks.budget_enactments
+        (period_id, ordinance_no, enacted_on, remarks, recorded_by)
+      values (p_period_id, 'Appropriation Ordinance No. ' || v_year || '-01',
+              make_date(v_year, 7, 15), 'Annual appropriation, as enacted.', v_budget)
+      returning id into v_enact;
+
+      select p.id, p.amount_mooe + p.amount_co into v_ppa, v_ppa_lim
+        from tracks.ppas p
+       where p.aip_id = v_doc.aip_id and p.row_kind = 'ppa' and right(p.ref_code, 3) = '004';
+
+      insert into tracks.ppa_budget_adjustments
+        (enactment_id, ppa_id, enacted_limit, reason, recorded_by)
+      values (v_enact, v_ppa, round(v_ppa_lim * 0.95, 2),
+              'Funded at 95 percent of the AIP figure in the appropriation ordinance.', v_budget);
+
+      -- start_ppmp_update's state: version 2, a draft, no stage until submitted.
+      update tracks.ppmps
+         set status = 'draft', version_no = 2, stage = null, enactment_id = v_enact
+       where id = v_ppmp;
+      perform tracks.demo_ppmp_add_lines(v_ppmp, array[6], v_year, v_enc);
+      -- The five lines already read keep their approvals; the new one is read.
+      insert into tracks.ppmp_item_reviews (item_id, stage, decision, remarks, reviewed_by, reviewed_at)
+      select i.id, st.stage, 'approved', null, case st.stage when 'bac' then v_bac else v_head end,
+             make_timestamptz(v_year, 9, case st.stage when 'bac' then 10 else 2 end, 10, 0, 0)
+        from tracks.ppmp_items i
+        cross join (values ('department'), ('bac')) st(stage)
+       where i.ppmp_id = v_ppmp and i.changed_in_version = 2;
+      update tracks.ppmps
+         set status = 'submitted', stage = 'final',
+             submitted_at = make_timestamptz(v_year, 9, 3, 9, 0, 0), submitted_by = v_head
+       where id = v_ppmp;
+      perform tracks.demo_ppmp_issue(v_ppmp, make_timestamptz(v_year, 9, 17, 11, 0, 0), v_bac);
+
+    elsif v_doc.rn = 2 then
+      perform tracks.demo_ppmp_add_lines(v_ppmp, array[1, 2, 3, 4], v_year, v_enc);
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'department', 'approved', v_head,
+        make_timestamptz(v_year, 5, 7, 10, 0, 0), 'Checked against the PPMP.');
+      update tracks.ppmps
+         set status = 'submitted', stage = 'indicative',
+             submitted_at = make_timestamptz(v_year, 5, 8, 9, 0, 0), submitted_by = v_head
+       where id = v_ppmp;
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'bac', 'approved', v_bac,
+        make_timestamptz(v_year, 5, 22, 14, 0, 0));
+      perform tracks.demo_ppmp_issue(v_ppmp, make_timestamptz(v_year, 5, 27, 11, 0, 0), v_bac);
+
+    elsif v_doc.rn = 3 then
+      -- Sent back: the BAC passed three lines and returned the desktops, and the
+      -- head's approval of that line is withdrawn so that it can be corrected.
+      perform tracks.demo_ppmp_add_lines(v_ppmp, array[1, 2, 4, 5], v_year, v_enc);
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'department', 'approved', v_head,
+        make_timestamptz(v_year, 5, 9, 10, 0, 0), 'Checked against the PPMP.');
+      update tracks.ppmps
+         set status = 'submitted', stage = 'indicative',
+             submitted_at = make_timestamptz(v_year, 5, 10, 9, 0, 0), submitted_by = v_head
+       where id = v_ppmp;
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'bac', 'approved', v_bac,
+        make_timestamptz(v_year, 5, 24, 14, 0, 0), null, 3, true);
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'bac', 'returned', v_bac,
+        make_timestamptz(v_year, 5, 24, 14, 5, 0),
+        'State the minimum specifications; the quantity exceeds the units due for replacement.', 3);
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'department', 'withdrawn', v_bac,
+        make_timestamptz(v_year, 5, 24, 14, 10, 0),
+        'State the minimum specifications; the quantity exceeds the units due for replacement.', 3);
+      update tracks.ppmps set status = 'returned' where id = v_ppmp;
+
+    else
+      -- Still being drafted: one line read by the head, the rest not yet.
+      perform tracks.demo_ppmp_add_lines(v_ppmp, array[1, 2, 3], v_year, v_enc);
+      perform tracks.demo_ppmp_read_lines(v_ppmp, 'department', 'approved', v_head,
+        make_timestamptz(v_year, 5, 12, 10, 0, 0), 'Checked against the PPMP.', 1);
+    end if;
+  end loop;
+end;
+$$;
+
+revoke execute on function tracks.demo_ppmp_add_lines(uuid, integer[], integer, uuid) from public;
+revoke execute on function tracks.demo_ppmp_read_lines(uuid, text, text, uuid, timestamptz, text, integer, boolean) from public;
+revoke execute on function tracks.demo_ppmp_issue(uuid, timestamptz, uuid)             from public;
+revoke execute on function tracks.seed_demo_ppmp(uuid)                                 from public;
+
+-- ---------------------------------------------------------------------------
+-- 0029_ppmp_enactable.sql
+-- ---------------------------------------------------------------------------
+
+-- 0029_ppmp_enactable.sql — the PPAs an ordinance can set a limit on, with the
+-- limit each one stands at.
+--
+-- The enactments screen offers Budget every PPA City Planning has passed, the
+-- figure the AIP gave it and the figure the latest ordinance gave it. The AIP
+-- limit is MOOE + CO, as in v_ppmp_ppa_standing: written here so the screen
+-- adds nothing up. "Current" is the latest adjustment among all of the period's
+-- ordinances, by date of enactment and then by when it was recorded — what a
+-- plan linked to the newest ordinance would be held to. A plan linked to an
+-- earlier one is held to what stood by then, which v_ppmp_ppa_standing states.
+--
+-- security_invoker and started from v_ppa_rows, which starts from aips, so a
+-- hidden demo period leaves this screen with no query edited.
+
+create or replace view tracks.v_enactable_ppas
+with (security_invoker = true) as
+select
+  r.id                                              as ppa_id,
+  r.period_id,
+  r.aip_id,
+  r.department_id,
+  r.department_name,
+  r.department_sort,
+  r.ref_code,
+  r.description,
+  r.sort_order,
+  (r.amount_mooe + r.amount_co)::numeric(16,2)      as aip_limit,
+  cur.enacted_limit                                 as current_limit,
+  cur.ordinance_no                                  as current_ordinance_no
+from tracks.v_ppa_rows r
+left join lateral (
+  select x.enacted_limit, e.ordinance_no
+  from tracks.ppa_budget_adjustments x
+  join tracks.budget_enactments e on e.id = x.enactment_id
+  where x.ppa_id = r.id
+  order by e.enacted_on desc, x.recorded_at desc, x.id desc
+  limit 1
+) cur on true
+where r.row_kind = 'ppa'
+  and tracks.ppa_is_approved(r.id);
+
+revoke insert, update, delete on tracks.v_enactable_ppas from authenticated;
+grant select on tracks.v_enactable_ppas to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 0030_ppmp_office_totals.sql
+-- ---------------------------------------------------------------------------
+
+-- 0030_ppmp_office_totals.sql — the city's plans, totalled per office.
+--
+-- One row per (period, kind, fund, office), and one more per (period, kind,
+-- fund) with department_id null: the city's own figure. The consolidated PPMP
+-- screen prints both, so neither an office's subtotal nor the grand figure is
+-- added up in TypeScript.
+--
+-- The three keys that name a document are in BOTH grouping sets, so the city
+-- row of the annual programme (fund_id null) and the city row of a fund are
+-- two rows and never one. department_id is null on a city row only because
+-- aips.department_id is not null; is_city says so from grouping() regardless,
+-- so a reader never has to infer "city" from a null.
+--
+-- A statutory fund is a document of its own: its money is on its own rows and
+-- the annual row for the same period and office does not hold it.
+--
+-- security_invoker, and it starts from tracks.aips, so the demo predicate on
+-- aips_read hides a hidden demo year from this view as from every other.
+
+create or replace view tracks.v_ppmp_period_totals
+with (security_invoker = true) as
+select
+  a.period_id,
+  a.kind,
+  a.fund_id,
+  a.department_id,
+  (grouping(a.department_id) = 1)                as is_city,
+  coalesce(sum(t.total), 0)::numeric(16,2)       as total,
+  coalesce(sum(t.line_count), 0)::bigint         as line_count,
+  count(t.ppmp_id)::bigint                       as plan_count
+from tracks.aips a
+join tracks.v_ppmp_totals t on t.aip_id = a.id
+group by grouping sets (
+  (a.period_id, a.kind, a.fund_id, a.department_id),
+  (a.period_id, a.kind, a.fund_id)
+);
+
+revoke insert, update, delete on tracks.v_ppmp_period_totals from authenticated;
+grant select on tracks.v_ppmp_period_totals to authenticated;
+
 commit;

@@ -69,13 +69,14 @@ Creates one sign-in per role, all with the password `localdev12345`:
 | `budget@tracks.local` | Budget Office | city-wide |
 | `accounting@tracks.local` | Accounting Office | city-wide |
 | `viewer@tracks.local` | Viewer (read-only) | city-wide |
+| `bac@tracks.local` | BAC Secretariat | city-wide |
 | `cmo.head@tracks.local` | Department Head | CMO |
 | `cmo.encoder@tracks.local` | Department Encoder | CMO |
 | `cho.head@tracks.local` | Department Head | CHO |
 | `two.offices@tracks.local` | Encoder in the CMO, Department Head of the CHO | CMO + CHO — switched from the top of the sidebar |
 
 The **Local development** panel on `/login` lists them; clicking one fills the
-form. Two departments exist on purpose — signing in as CHO and trying to open
+form (`bac@tracks.local` is not in that list yet; type the address). Two departments exist on purpose — signing in as CHO and trying to open
 CMO's AIP is how you see the isolation working.
 
 Each account is granted its role the way production does it: an invitation in
@@ -109,9 +110,9 @@ no role, and zero rows from every table — which is the system working, not a b
 ## Tests
 
 ```bash
-npm test          # 52 unit tests (exporter, template fidelity, grid layout)
-npm run test:db   # 86 SQL tests
-npm run test:e2e  # 25 Playwright tests (needs db:start and db:users)
+npm test          # 269 unit tests (exporter, template fidelity, grid layout, PPMP)
+npm run test:db   # 685 SQL tests
+npm run test:e2e  # 84 Playwright tests (needs db:start and db:users)
 ```
 
 Uses your local Postgres.app on a throwaway `tracks_test` database and stubs
@@ -122,6 +123,7 @@ Supabase's `auth`/`storage` schemas, so it is independent of the Docker stack.
 | `03_access.sql` | uninvited accounts, cross-department writes, sector settings, Budget vs Accounting separation, append-only history |
 | `04_workflow.sql` | the submission lock: submit → return one item → correct → resubmit → accept → Planning override → reopen |
 | `05_money.sql` | generated totals, department/sector/grand rollups, allotment vs obligation vs disbursement, the group tree, supplementals |
+| `14_ppmp.sql` | the PPMP: lock table, every role, opening, limits at submit and issue, snapshots, enactments, both resets |
 | `aip-template.test.ts` | the generated workbook against the real form's geometry |
 | `aip-workbook.test.ts` | band rows, group rows, blanks, subtotals, department scope, supplementals |
 | `aip-assemble.test.ts` | folding view rows into the export shape |
@@ -131,6 +133,7 @@ Supabase's `auth`/`storage` schemas, so it is independent of the Docker stack.
 | `e2e/execution.spec.ts` | monitoring columns, recording an obligation, sector settings, consolidated export |
 | `e2e/paper-trail.spec.ts` | the three bodies including the ones still out, recording a resolution |
 | `e2e/department.spec.ts` | what a department sees, what it is refused, and the ledger it can reach |
+| `e2e/ppmp.spec.ts` | a plan from encoder to head to BAC to issued, enactment to Final, the exports and the BAC's queue |
 
 The E2E suite writes to your local database (it adds PPAs, obligations and
 council actions). `npm run db:reset` puts the seed back.

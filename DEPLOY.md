@@ -31,9 +31,35 @@ It creates:
 | | |
 |---|---|
 | Schema | `tracks` only — nothing in `public` |
-| Tables | 21, plus 9 views |
-| Policies | 47 in `tracks`, plus 3 on `storage.objects` scoped to `bucket_id = 'tracks-documents'` |
+| Tables | 29, plus 16 views |
+| Policies | 60 in `tracks`, plus 3 on `storage.objects` scoped to `bucket_id = 'tracks-documents'` |
 | Triggers on `auth.users` | **none** — provisioning is lazy, via `tracks.claim_invite()` |
+
+### Check who will own the functions
+
+Workflow RPCs are `SECURITY DEFINER`, so they run as whoever applied them, and
+the older tables are `force row level security`. That owner must bypass RLS. Run
+this in the same SQL Editor you will paste into:
+
+```sql
+select rolname, rolsuper, rolbypassrls from pg_roles where rolname = current_user;
+```
+
+`rolbypassrls` (or `rolsuper`) must be `t`. It is for `postgres` on the Supabase
+image (`rolsuper = f`, `rolbypassrls = t`, checked on the local stack; nothing here
+has queried the shared project). Without it the application does not partly work:
+tested on an owner lacking the attribute, `submit_aip`, `submit_ppmp`, `issue_ppmp`
+and `open_ppmp` all refuse and write nothing, `current_role_name()` returns null
+for everybody, and the revision trigger on `ppas` refuses every insert. With it,
+all four succeed. The PPMP tables are not forced, but their RPCs read the forced
+ones, so the PPMP needs exactly what the AIP has always needed. Once installed,
+the owner that matters is the one recorded on the function:
+
+```sql
+select p.proname, pg_get_userbyid(p.proowner) as owner, r.rolbypassrls
+  from pg_proc p join pg_roles r on r.oid = p.proowner
+ where p.oid in ('tracks.submit_aip(uuid)'::regprocedure, 'tracks.submit_ppmp(uuid)'::regprocedure);
+```
 
 ## 2. Expose the schema
 
@@ -110,6 +136,7 @@ there is no reason to set it.
    created and zero rows readable. That is the system working.
 3. Settings → Sectors should list three. If it is empty, step 2 was skipped.
 4. Consolidated AIP → Export to Excel should download a workbook.
+5. Settings → Procurement modes should list the eleven seeded modes.
 
 ## Adding a migration later
 
@@ -139,3 +166,12 @@ on the first `create table`.
 | `0019_demo_mode.sql` | **Apply after 0018.** Demo mode — Settings → Demo. Additive: `lgu_settings.demo_mode`, `aip_periods.is_demo`, and the functions behind the switch. It seeds nothing on apply; the demo year is built the first time an administrator turns the switch on, and it lands on the newest free year at or below 2025, so **check you have no real period in 2015–2025 you would rather keep free.** It replaces four policies — `aip_periods_read`, `aip_periods_admin_write`, `aips_read`, `aips_planning_write` — adding a visibility predicate to each; with demo mode off (the default) all four behave exactly as before, because `is_demo` is false on every existing period. No demo sign-in is created and no service-role key is needed. |
 | `0020_department_memberships.sql` | **Apply after 0019.** One person may hold several offices and switches between them from the top of the sidebar. It drops `user_roles_profile_id_key` and replaces it with two partial unique indexes (one city-wide role per person; one role per person per office), adds a trigger refusing a person who holds both, and rewrites `current_role_name()`, `current_department_id()` and `claim_invite()`. **No policy changes** — every policy still calls the same two functions, which still return one value. With no `x-tracks-department` header a person acts as their oldest membership, which for everyone on the day it is applied is their only one, so nothing changes until an administrator gives somebody a second office. Before applying, confirm no person already holds two active `user_roles` rows (impossible under the old constraint, so this is a formality). **Deploy the application in the same change**: the old app's Access table reads `user_roles` one row per person and its invite dialog says a person belongs to one department. |
 | `0021_access_admin.sql` | **Apply after 0020.** Adds `superseded` to the invitation statuses and marks every pending invitation whose address already belongs to a signed-in person as superseded (such an invitation can never be claimed — `claim_invite()` only claims on a first sign-in — and was being listed in Settings as outstanding). `claim_invite()` now does the same whenever a signed-in person signs in again. Adds `delete_programme_data(p_confirm)`, **super administrator only** and requiring the literal `'DELETE'`: it deletes every `aips` row in every period (demo included) with its rows, reviews, money, council legs and statutory bases, sets every period back to `open`, and keeps sectors, departments, funds, periods, profiles, roles, invitations, `audit_logs` and `ppa_revisions`. **Deploy the application in the same change** for the Edit / Delete buttons on Access and the Data tab. |
+| `0022_bac_secretariat.sql` | **Apply after 0021.** Adds the city-wide `bac_secretariat` role to the four CHECK constraints on `user_roles` and `invites`. No row changes. Someone who also encodes or heads an office needs a separate account and address for the BAC role, because the mixed-capacity trigger is unchanged. |
+| `0023_ppmp_core.sql` | **Apply after 0022.** The PPMP's eight tables, with RLS enabled and not forced. Replaces `delete_programme_data` and `rebuild_demo_data` so both clear plans first. **Seeds `procurement_modes` itself** with the RA 12009 modes, so **review that list against the IRR before release**: fix it in the file before a first install, or afterwards in Settings → Procurement modes. Once lines exist, a PPA with lines under it cannot be deleted (`RESTRICT`), and the screen says so. |
+| `0024_ppmp_access.sql` | **Apply after 0023.** Opening (`open_ppmp`, `open_ppmps_for_period`), the line policies and `can_edit_ppmp_item`, `insert_ppmp_item`, `v_ppmp_item_status`. Revokes direct writes on the RPC-written tables, which 0001's default privileges had granted. No lock on an AIP changes. |
+| `0025_ppmp_views.sql` | **Apply after 0024.** `v_ppmp_ppa_standing`, `v_ppmp_totals`, `v_ppmp_rows`. Read-only and `security_invoker`. The limit formula, MOOE + CO, lives here. |
+| `0026_ppmp_workflow.sql` | **Apply after 0025.** Review, withdraw, submit, send back, recall, issue, update. Functions only, all definer: see "Check who will own the functions" above. |
+| `0027_ppmp_enactment.sql` | **Apply after 0026.** `record_budget_enactment`, `record_ppa_budget_adjustment`, `link_ppmp_enactment`. Functions only. `ppas` is not touched: an enacted figure stands beside the AIP. |
+| `0028_ppmp_demo.sql` | **Apply after 0027.** Plans in the demo year: replaces the `seed_demo_ppmp` placeholder from 0023. It seeds nothing on apply; a demo year built before this has no plans until an administrator rebuilds it from Settings → Demo. |
+| `0029_ppmp_enactable.sql` | **Apply after 0028.** `v_enactable_ppas`, the enactments screen's list of PPAs. Read-only. |
+| `0030_ppmp_office_totals.sql` | **Apply after 0029.** `v_ppmp_period_totals`, the consolidated PPMP's office and city figures. Read-only. **Deploy the application with 0022–0030**, for the Procurement section of the navigation, the BAC role in Settings → Access and Settings → Procurement modes. Nothing opens by itself: a plan starts when the planning administrator opens encoding on the Consolidated AIP. |
