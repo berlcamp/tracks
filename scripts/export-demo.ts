@@ -1,7 +1,11 @@
 // Generates a real .xlsx from the local database, end to end:
 //   views -> mappers -> assembler -> workbook
 //
-//   npm run export:demo [outfile]
+//   npm run export:demo [outfile] [ppmp-outfile]
+//
+// Connects with the PG* environment (PGHOST, PGPORT, PGUSER, PGPASSWORD), and
+// only to a local server: it reads whatever it is pointed at and exists for a
+// throwaway database.
 //
 // Reads the throwaway `tracks_demo` database built by supabase/tests/run-local.sh
 // plus supabase/seed.sql. It exists to prove the whole path works against real
@@ -11,12 +15,23 @@ import { Client } from 'pg'
 import { writeFile } from 'node:fs/promises'
 import { assembleExportData } from '../lib/aip/assemble'
 import { buildAipWorkbook } from '../lib/aip/workbook'
+import { bandPpmpRows, buildPpmpWorkbook } from '../lib/ppmp/workbook'
 import { toAmountSet, toDepartmentTotal, toPpaRowSource, toSectorTotal } from '../lib/aip/query'
 
 const DB = process.env.TRACKS_DB ?? 'tracks_demo'
 const OUT = process.argv[2] ?? 'CY2027-AIP-Consolidated.xlsx'
+const PPMP_OUT = process.argv[3] ?? 'CY2027-PPMP-Issued.xlsx'
+
+function assertLocal() {
+  const host = process.env.PGHOST ?? 'localhost'
+  // A socket directory (Postgres.app) starts with a slash.
+  if (!host.startsWith('/') && !['localhost', '127.0.0.1', '::1'].includes(host)) {
+    throw new Error(`refusing to read ${host}: export:demo only runs against a local database`)
+  }
+}
 
 async function main() {
+  assertLocal()
   const client = new Client({ database: DB })
   await client.connect()
 
@@ -70,6 +85,12 @@ async function main() {
     `select * from tracks.v_period_totals where period_id = $1 and kind = 'annual'`, [period.id],
   )
 
+  const { rows: issued } = await client.query(
+    `select v.snapshot from tracks.ppmp_versions v
+      where jsonb_array_length(v.snapshot->'rows') > 0
+      order by v.issued_at desc limit 1`,
+  )
+
   await client.end()
 
   const data = assembleExportData({
@@ -101,6 +122,25 @@ async function main() {
     `${OUT}\n  ${data.sectors.length} sector sheet(s), ${rowCount} PPA row(s), ` +
     `grand total ${data.grandTotals.total.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`,
   )
+
+  // One issued plan, printed from its snapshot alone, as the route prints it.
+  const snapshot = issued[0]?.snapshot
+  if (!snapshot) {
+    console.log('  no issued PPMP with lines in this database; PPMP workbook skipped')
+  } else {
+    const plan = buildPpmpWorkbook({
+      lguLine: `${lgu[0]?.lgu_type ?? 'City'} of ${lgu[0]?.lgu_name ?? 'Bayugan'}`,
+      fiscalYear: snapshot.fiscal_year,
+      department: snapshot.department,
+      versionNo: snapshot.version_no,
+      stage: snapshot.stage,
+      isDraft: false,
+      total: snapshot.total,
+      bands: bandPpmpRows(snapshot.rows),
+    })
+    await writeFile(PPMP_OUT, Buffer.from(await plan.xlsx.writeBuffer()))
+    console.log(`${PPMP_OUT}\n  ${snapshot.department}, No. ${snapshot.version_no}, total ${snapshot.total}`)
+  }
 }
 
 main().catch((error) => {

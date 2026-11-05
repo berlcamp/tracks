@@ -814,4 +814,32 @@ test.describe('procurement plans', () => {
     await expect(toggle).toHaveAttribute('data-state', 'unchecked', { timeout: 60_000 })
     await expect.poll(async () => (await page.goto(plan))?.status(), { timeout: 30_000 }).toBe(404)
   })
+
+  test('an issued plan and each of its versions download as the form, and an unreadable one is 404', async ({ page }) => {
+    test.setTimeout(180_000)
+    const periodId = await enterDemo(page)
+    await openPlan(page, periodId, "City Administrator's Office")
+    const id = page.url().match(/\/ppmp\/([0-9a-f-]{36})/)![1]!
+
+    const [plan] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Export to Excel' }).click(),
+    ])
+    expect(plan.suggestedFilename()).toMatch(/^PPMP No 2 Final FY\d{4} CAdmO\.xlsx$/)
+
+    const [first] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Export No. 1 to Excel' }).click(),
+    ])
+    expect(first.suggestedFilename()).toMatch(/^PPMP No 1 Indicative FY\d{4} CAdmO\.xlsx$/)
+
+    for (const path of [
+      '/api/ppmp/00000000-0000-4000-8000-000000000000/export',
+      '/api/ppmp/not-an-id/export',
+      `/api/ppmp/${id}/export?version=99`,
+      `/api/ppmp/${id}/export?version=abc`,
+    ]) {
+      expect((await page.request.get(path)).status(), path).toBe(404)
+    }
+  })
 })

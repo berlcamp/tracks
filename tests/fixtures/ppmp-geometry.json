@@ -1,0 +1,24 @@
+{
+  "source": "NGPA_PPMP.pdf, page 1 (GPPB, 2025/08)",
+  "merges": ["A1:L1", "A2:L2", "A3:L3", "A5:L5", "A6:L6", "A8:E8", "F8:H8", "I8:J8", "K8:K9", "L8:L9"],
+  "groups": {
+    "A8": "PROCUREMENT PROJECT DETAILS",
+    "F8": "PROJECTED TIMELINE (MM/YYYY)",
+    "I8": "FUNDING DETAILS",
+    "K8": "ATTACHED SUPPORTING DOCUMENTS",
+    "L8": "REMARKS"
+  },
+  "captions": {
+    "A9": "General Description and Objective of the Project to be Procured",
+    "B9": "Type of the Project to be Procured (whether Goods, Infrastructure and Consulting Services)",
+    "C9": "Quantity and Size of the Project to be Procured",
+    "D9": "Recommended Mode of Procurement",
+    "E9": "Pre-Procurement Conference, if applicable (Yes/No)",
+    "F9": "Start of Procurement Activity",
+    "G9": "End of Procurement Activity",
+    "H9": "Expected Delivery/ Implementation Period",
+    "I9": "Source of Funds",
+    "J9": "Estimated Budget / Authorized Budgetary Allocation (PhP)"
+  },
+  "columnNumbersRow": 10
+}

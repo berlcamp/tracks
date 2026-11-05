@@ -1,11 +1,14 @@
+import { Download } from 'lucide-react'
 import { STAGE_LABELS } from '@/components/ppmp/ppmp-table'
+import { routes } from '@/lib/routes'
 import type { PpmpVersion } from '@/types/tracks'
 
 /**
  * The versions this plan has issued, newest first. Each stands as it was printed:
  * nothing done to the plan afterwards changes one.
  */
-export function PpmpVersions({ versions }: {
+export function PpmpVersions({ planId, versions }: {
+  planId: string
   versions: Pick<PpmpVersion, 'id' | 'version_no' | 'stage' | 'issued_at'>[]
 }) {
   if (versions.length === 0) return null
@@ -19,6 +22,13 @@ export function PpmpVersions({ versions }: {
             <span className="font-medium">No. {version.version_no}</span>
             <span>{STAGE_LABELS[version.stage]}</span>
             <span className="text-xs text-muted-foreground">{issuedOn(version.issued_at)}</span>
+            <a
+              href={routes.ppmpExport(planId, version.version_no)}
+              aria-label={`Export No. ${version.version_no} to Excel`}
+              className="inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline"
+            >
+              <Download className="size-3" /> Export
+            </a>
           </li>
         ))}
       </ul>

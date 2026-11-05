@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { AlertTriangle, CheckCircle2, CornerUpLeft, FilePlus2, Lock, Send, Undo2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CornerUpLeft, Download, FilePlus2, Lock, Send, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -20,6 +20,7 @@ import {
   canSubmitPpmp, type PpmpContext,
 } from '@/lib/auth/permissions'
 import { moneyTotal } from '@/lib/format'
+import { routes } from '@/lib/routes'
 import { bandByPpa, ppmpUnreadCount, type PpmpBand } from '@/lib/ppmp/model'
 import type {
   Ppmp, PpmpPpaStanding, PpmpReviewDecision, PpmpRow, PpmpTotals, PpmpVersion,
@@ -191,6 +192,13 @@ export function PpmpWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {lineCount > 0 ? (
+            <Button variant="outline" asChild>
+              <a href={routes.ppmpExport(plan.id)}>
+                <Download className="size-4" /> Export to Excel
+              </a>
+            </Button>
+          ) : null}
           {mayRecall ? (
             <Button variant="outline" disabled={pending} onClick={() => setReason({
               key: 'recall',
@@ -282,7 +290,7 @@ export function PpmpWorkspace({
         </div>
       ) : null}
 
-      <PpmpVersions versions={versions} />
+      <PpmpVersions planId={plan.id} versions={versions} />
 
       <PpmpGrid
         bands={bands}
