@@ -24,23 +24,20 @@ export function bandByPpa(standing: PpmpPpaStanding[], rows: PpmpRow[]): PpmpBan
 }
 
 /**
- * Lines the BAC has yet to decide. `bac_pending` leaves out a line reading
- * 'returned' — a corrected line still reads so until the BAC decides again —
- * so the two are added here. Counts only, never pesos.
+ * Lines the BAC has yet to decide, shown beside the plan. `bac_pending` leaves out
+ * a line reading 'returned' — a corrected line still reads so until the BAC decides
+ * again — so the two are added here. Counts only, never pesos.
  */
 export function ppmpUnreadCount(totals: Pick<PpmpTotals, 'bac_pending' | 'bac_returned'>): number {
   return totals.bac_pending + totals.bac_returned
 }
 
 /**
- * A plan waits on the BAC when it is with the BAC and a line of it is unread.
- * A draft's lines read 'pending' too, but nobody is waiting on a plan the office
- * has not sent; and a resubmitted plan whose corrected line still reads
- * 'returned' has no pending line at all, so `bac_pending` alone would drop it
- * from the queue it was just sent back to.
+ * A plan waits on the BAC for as long as it is with the BAC, because only the BAC
+ * can issue it or send it back. Its unread count says nothing about that: an update
+ * resubmitted unchanged keeps its approvals and reads 0, as does a plan whose only
+ * returned line was deleted, or one read to the end and not yet issued.
  */
-export function awaitsBac(
-  totals: Pick<PpmpTotals, 'status' | 'bac_pending' | 'bac_returned'>,
-): boolean {
-  return totals.status === 'submitted' && ppmpUnreadCount(totals) > 0
+export function awaitsBac(totals: Pick<PpmpTotals, 'status'>): boolean {
+  return totals.status === 'submitted'
 }

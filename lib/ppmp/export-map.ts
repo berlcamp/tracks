@@ -19,6 +19,18 @@ export function isDraft(status: Ppmp['status']): boolean {
   return status !== 'issued'
 }
 
+/**
+ * The issued version an export prints, if any. One that was asked for, or else the
+ * plan's own when it stands issued: its version number and stage are then the
+ * snapshot's, so printing live under the same filename would give two different
+ * documents the one name. An update under way is a draft, and prints as one.
+ */
+export function versionToPrint(
+  plan: Pick<Ppmp, 'status' | 'version_no'>, asked: number | undefined,
+): number | undefined {
+  return asked ?? (plan.status === 'issued' ? plan.version_no : undefined)
+}
+
 /** A plan as it stands now. */
 export function mapLivePlan(input: {
   plan: Pick<Ppmp, 'status' | 'stage' | 'version_no'>

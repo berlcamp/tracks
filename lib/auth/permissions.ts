@@ -352,7 +352,7 @@ export function canEditPpmpItem(ctx: PpmpContext, row: PpmpLineLock): boolean {
     || (ctx.plan.status === 'returned' && row.bac_status === 'returned')
 }
 
-/** Mirrors tracks.can_modify_ppmp_structure(): adding, or removing a line. */
+/** Mirrors tracks.can_modify_ppmp_structure(): adding a line. Removing one is judged by can_edit_ppmp_item(). */
 export function canAddPpmpItem(ctx: PpmpContext): boolean {
   return periodOpen(ctx) && ctx.aipStatus === 'accepted' && inOffice(ctx) &&
     (ctx.isSuperAdmin || (ctx.role !== null && DEPARTMENT_ROLES.includes(ctx.role))) &&

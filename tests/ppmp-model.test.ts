@@ -6,7 +6,7 @@ import {
   formatConference, formatDelivery, formatMode, formatMonth,
   formatQuantityAndSize, formatSupportingDocuments,
 } from '@/lib/ppmp/format'
-import { ppmpSchema, addPpmpItemSchema } from '@/lib/validations/ppmp'
+import { adjustmentSchema, ppmpSchema, addPpmpItemSchema } from '@/lib/validations/ppmp'
 import { routes } from '@/lib/routes'
 import type { PpmpPpaStanding, PpmpRow, PpmpTotals } from '@/types/tracks'
 
@@ -54,12 +54,14 @@ describe('awaitsBac', () => {
 
   it('holds a resubmitted plan whose corrected line still reads returned', () => {
     // bac_pending is 0 here: the view keeps a corrected line as 'returned' until
-    // the BAC decides again, so counting pending alone would lose the plan.
+    // the BAC decides again.
     expect(awaitsBac(plan('submitted', 0, 1))).toBe(true)
   })
 
-  it('does not hold a submitted plan the BAC has read to the end', () => {
-    expect(awaitsBac(plan('submitted', 0, 0))).toBe(false)
+  it('holds a submitted plan with nothing left unread, which still needs the BAC to issue it', () => {
+    // An update resubmitted unchanged, an only returned line deleted, or every
+    // line approved and Issue not pressed: all read 0 unread.
+    expect(awaitsBac(plan('submitted', 0, 0))).toBe(true)
   })
 
   it('does not hold a plan that is not with the BAC, whatever its lines read', () => {
@@ -177,5 +179,39 @@ describe('routes', () => {
       .toBe('/ppmp/consolidated?period=p1&kind=supplemental&fund=f1')
     expect(routes.ppmpEnactments).toBe('/ppmp/enactments')
     expect(routes.ppmpEnactmentsFor('p1')).toBe('/ppmp/enactments?period=p1')
+  })
+})
+
+describe('figures past the ceiling get a sentence', () => {
+  const line = {
+    description: 'Paper', procurementType: 'goods', quantity: '1', unit: 'ream', unitCost: '1',
+  }
+  const adjustment = {
+    periodId: '00000000-0000-4000-8000-000000000001',
+    enactmentId: '00000000-0000-4000-8000-000000000002',
+    ppaId: '00000000-0000-4000-8000-000000000003',
+    enactedLimit: '1', reason: 'Cut',
+  }
+  const messageOf = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
+    result.error?.issues[0]?.message
+
+  it('takes a unit cost and a limit of exactly a trillion', () => {
+    expect(ppmpSchema.safeParse({ ...line, unitCost: '1,000,000,000,000.00' }).success).toBe(true)
+    expect(adjustmentSchema.safeParse({ ...adjustment, enactedLimit: '1000000000000' }).success).toBe(true)
+  })
+
+  it('refuses a unit cost over it, in words', () => {
+    expect(messageOf(ppmpSchema.safeParse({ ...line, unitCost: '1000000000000.01' })))
+      .toBe('A unit cost cannot be more than ₱1,000,000,000,000.')
+  })
+
+  it('refuses a limit over it, in words', () => {
+    expect(messageOf(adjustmentSchema.safeParse({ ...adjustment, enactedLimit: '60000000000000' })))
+      .toBe('A limit cannot be more than ₱1,000,000,000,000.')
+  })
+
+  it('refuses a quantity the column cannot hold, in words', () => {
+    expect(messageOf(ppmpSchema.safeParse({ ...line, quantity: '100000000000' })))
+      .toBe('That quantity is too large.')
   })
 })

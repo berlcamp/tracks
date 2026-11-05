@@ -2,16 +2,16 @@
 // client: a reader gets what policy lets them read, and a plan they cannot see
 // comes back null.
 //
-// A plan as it stands is read from v_ppmp_rows and v_ppmp_totals. An issued
-// version prints the plan from `ppmp_versions.snapshot` and from nothing else, so a
-// mode renamed or a line edited since is not in the reprint. Two things are read
-// live and neither is plan content: the file's name takes the office's code, which
-// the snapshot does not hold, and the letterhead (A1) is the LGU's own name from
-// lgu_settings.
+// A plan not issued is read as it stands, from v_ppmp_rows and v_ppmp_totals. An
+// issued version prints the plan from `ppmp_versions.snapshot` and from nothing else,
+// whichever button asked, so a mode renamed or a line edited since is not in it. Two
+// things are read live and neither is plan content: the file's name takes the office's
+// code, which the snapshot does not hold, and the letterhead (A1) is the LGU's own name
+// from lgu_settings.
 
 import { createClient } from '@/lib/supabase/server'
 import { getPpmpDetail, getPpmpVersion } from '@/lib/data/ppmp'
-import { filenameFor, mapLivePlan, mapSnapshot } from './export-map'
+import { filenameFor, mapLivePlan, mapSnapshot, versionToPrint } from './export-map'
 import type { PpmpExportData } from './workbook'
 
 interface Placement {
@@ -55,8 +55,9 @@ export async function buildPpmpExportData(
   if (!place) return null
   const lgu = await lguLine()
 
-  if (versionNo !== undefined) {
-    const version = await getPpmpVersion(id, versionNo)
+  const printed = versionToPrint(detail.plan, versionNo)
+  if (printed !== undefined) {
+    const version = await getPpmpVersion(id, printed)
     if (!version) return null
     const snap = version.snapshot
     return {

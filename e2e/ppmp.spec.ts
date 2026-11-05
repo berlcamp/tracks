@@ -689,7 +689,7 @@ test.describe('procurement plans', () => {
     await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
     await submitPlan(page)
     await expect(page.getByRole('alertdialog'))
-      .toContainText('1 line(s) changed in this update need the basis of change in the remarks.', { timeout: 30_000 })
+      .toContainText('1 line(s) changed in this update need the basis of change in the remarks (line no. 1).', { timeout: 30_000 })
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
     await expect(planStands(page, 'Draft')).toBeVisible()
 
@@ -911,6 +911,107 @@ test.describe('procurement plans', () => {
     await signIn(page, BAC_EMAIL)
     await page.goto(`/ppmp/consolidated?period=${periodId}`)
     await expect(page.getByRole('cell', { name: new RegExp(`^${HEALTH_OFFICE} \\(`) })).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('an update resubmitted unchanged is in the queue with nothing unread', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await headSubmitsOneLine(page, plan, { description: 'A line left as it was', unitCost: '100' })
+    await bacIssues(page, plan)
+
+    await recordOrdinance(page, periodId, 'AO-E2E-3')
+    await linkHealthPlan(page)
+
+    // The line keeps both approvals, so the update goes back with nothing to read.
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await page.getByRole('button', { name: 'Start the update' }).click()
+    const start = page.getByRole('dialog')
+    await start.getByLabel(/^Reason/).fill('The ordinance was enacted as proposed.')
+    await start.getByRole('button', { name: 'Start update' }).click()
+    await expect(start).toBeHidden({ timeout: 30_000 })
+    await expect(planStands(page, 'No. 2')).toBeVisible({ timeout: 30_000 })
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+
+    // Only the BAC can issue it, so the default view has to say it is waiting.
+    await signIn(page, BAC_EMAIL)
+    await page.goto(`/ppmp/consolidated?period=${periodId}`)
+    await expect(page.getByRole('link', { name: 'Awaiting BAC review' })).toHaveAttribute('aria-current', 'true')
+    const row = page.locator('tbody tr')
+      .filter({ has: page.getByRole('link', { name: new RegExp(`Open.*${HEALTH_OFFICE}`) }) })
+    await expect(row).toBeVisible({ timeout: 30_000 })
+    // Document, No., stage, status, lines, then the unread figure on its own.
+    await expect(row.getByRole('cell').nth(5)).toHaveText('0')
+
+    await row.getByRole('link', { name: new RegExp(`Open.*${HEALTH_OFFICE}`) }).click()
+    await page.waitForURL(/\/ppmp\/[0-9a-f-]{36}/)
+    await page.getByRole('button', { name: 'Issue' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Issue' }).click()
+    await expect(planStands(page, 'Issued')).toBeVisible({ timeout: 30_000 })
+    await expect(planStands(page, 'Final')).toBeVisible()
+  })
+
+  test('the head recalls a submitted plan and can change it again', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    await headSubmitsOneLine(page, page.url(), { description: 'A line taken back', unitCost: '100' })
+
+    // Submitted: nothing to edit, and nowhere to add.
+    await expect(band(page, OPERATIONS).getByRole('button', { name: 'Add line' })).toHaveCount(0)
+    expect(await menuOf(page, 1)).not.toContain('Edit line')
+
+    await page.getByRole('button', { name: 'Recall' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Recall plan' }).click()
+    await expect(dialog).toContainText('A reason is required.')
+    await dialog.getByLabel(/^Reason/).fill('One more line is needed.')
+    await dialog.getByRole('button', { name: 'Recall plan' }).click()
+    await expect(dialog).toBeHidden({ timeout: 30_000 })
+    await expect(planStands(page, 'Draft')).toBeVisible({ timeout: 30_000 })
+
+    // A draft again, with the head's approval still on the line until it is withdrawn.
+    await expect(band(page, OPERATIONS).getByRole('button', { name: 'Add line' })).toBeVisible()
+    expect(await menuOf(page, 1)).not.toContain('Edit line')
+    await withdraw(page, 1, 'Changing it after the recall.')
+    await expect(page.getByText('0 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    expect(await menuOf(page, 1)).toContain('Edit line')
+  })
+
+  test('reopening the AIP freezes its plan, and the plan says why', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await expect(page.getByText('This plan is frozen.')).toHaveCount(0)
+    await expect(band(page, OPERATIONS).getByRole('button', { name: 'Add line' })).toBeVisible()
+
+    await page.goto(`/aip?period=${periodId}`)
+    await page.getByRole('link', { name: 'Open', exact: true }).first().click()
+    await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
+    const aip = page.url()
+
+    await signIn(page)
+    await page.goto(aip)
+    await page.getByRole('button', { name: 'Reopen' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(/reason/i).fill('A figure has to be corrected.')
+    await dialog.getByRole('button', { name: 'Reopen submission' }).click()
+    await expect(page.getByText('Reopened. The office owns it again.')).toBeVisible({ timeout: 30_000 })
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await expect(page.getByText('This plan is frozen.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(/not accepted, so\s+no line can be changed/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add line' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Submit to BAC' })).toHaveCount(0)
   })
 
   test('a department account is sent away from the consolidated PPMP, and has no link to it', async ({ page }) => {
