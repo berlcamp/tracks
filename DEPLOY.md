@@ -19,6 +19,8 @@ objects. Migrations go in by hand.
 npm run deploy:bundle     # regenerates and verifies supabase/deploy/tracks-schema.sql
 ```
 
+**Stop before you paste:** run the [owner check](#check-who-will-own-the-functions), and do not paste until `rolbypassrls` or `rolsuper` is `t`.
+
 Then: **Dashboard → SQL Editor → New query → paste `supabase/deploy/tracks-schema.sql` → Run.**
 
 The bundle is wrapped in a single `begin; … commit;`. If any statement fails,
@@ -38,22 +40,28 @@ It creates:
 ### Check who will own the functions
 
 Workflow RPCs are `SECURITY DEFINER`, so they run as whoever applied them, and
-the older tables are `force row level security`. That owner must bypass RLS. Run
-this in the same SQL Editor you will paste into:
+the older tables are `force row level security`. That owner must bypass RLS.
+
+**Before applying**, run this in the same SQL Editor you will paste into:
 
 ```sql
 select rolname, rolsuper, rolbypassrls from pg_roles where rolname = current_user;
 ```
 
-`rolbypassrls` (or `rolsuper`) must be `t`. It is for `postgres` on the Supabase
-image (`rolsuper = f`, `rolbypassrls = t`, checked on the local stack; nothing here
-has queried the shared project). Without it the application does not partly work:
-tested on an owner lacking the attribute, `submit_aip`, `submit_ppmp`, `issue_ppmp`
-and `open_ppmp` all refuse and write nothing, `current_role_name()` returns null
-for everybody, and the revision trigger on `ppas` refuses every insert. With it,
-all four succeed. The PPMP tables are not forced, but their RPCs read the forced
-ones, so the PPMP needs exactly what the AIP has always needed. Once installed,
-the owner that matters is the one recorded on the function:
+`rolbypassrls` (or `rolsuper`) must be `t`. On the local Supabase image, `postgres`
+has `rolsuper = f` and `rolbypassrls = t`. The testing of the PPMP branch went no
+further than that image and a throwaway Postgres.app database: it never queried the
+shared project, so this query is what answers for the shared project.
+
+Without the attribute the application does not partly work. In that branch's test,
+on a throwaway database whose owner lacked it, `submit_aip`, `submit_ppmp`,
+`issue_ppmp` and `open_ppmp` all refused and wrote nothing, `current_role_name()`
+returned null for everybody, and the revision trigger on `ppas` refused every
+insert. With the attribute, all four succeeded. The PPMP tables are not forced, but
+their RPCs read the forced ones, so the PPMP needs exactly what the AIP has always
+needed.
+
+**After applying**, the owner that matters is the one recorded on the function:
 
 ```sql
 select p.proname, pg_get_userbyid(p.proowner) as owner, r.rolbypassrls

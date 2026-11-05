@@ -31,6 +31,7 @@ export const DEV_ACCOUNTS: DevAccount[] = [
   { email: 'planstaff@tracks.local',   name: 'Sonia Staff',         role: 'City Planning Sector Officer', scope: 'City-wide' },
   { email: 'budget@tracks.local',      name: 'Benito Budget',       role: 'Budget Office',               scope: 'City-wide' },
   { email: 'accounting@tracks.local',  name: 'Aurora Accounting',   role: 'Accounting Office',           scope: 'City-wide' },
+  { email: 'bac@tracks.local',         name: 'Bella BAC',           role: 'BAC Secretariat',             scope: 'City-wide' },
   { email: 'viewer@tracks.local',      name: 'Victor Viewer',       role: 'Viewer',                      scope: 'City-wide' },
   { email: 'cmo.head@tracks.local',    name: 'Hector Head',         role: 'Department Head',             scope: 'CMO' },
   { email: 'cmo.encoder@tracks.local', name: 'Elena Encoder',       role: 'Department Encoder',          scope: 'CMO' },

@@ -577,8 +577,9 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   and write nothing; `current_role_name()` itself returns null there, and the
   revision trigger on `ppas` refuses every insert. With `BYPASSRLS` all four
   succeed. **So production's function owner needs `BYPASSRLS`, as the AIP has
-  always needed**; `postgres` has it on the Supabase image. `authenticated` is still
-  governed by grants and policies either way. See `DEPLOY.md`.
+  always needed**; `postgres` has it on the local Supabase image, the only one
+  checked, so `DEPLOY.md` has you confirm it on the shared project. `authenticated`
+  is still governed by grants and policies either way.
 - **An issued version is a snapshot.** `issue_ppmp` writes `ppmp_versions.snapshot`
   in the same transaction as the status, with no UPDATE or DELETE for anyone.
   Reprinting No. 1 after No. 2 exists gives the original. A reprint reads only
