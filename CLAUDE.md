@@ -835,11 +835,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 269 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
-npm run test:db      # 685 SQL tests against a throwaway Postgres.app database
+npm test             # 286 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
+npm run test:db      # 712 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 84 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 87 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```
