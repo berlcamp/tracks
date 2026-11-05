@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import geometry from './fixtures/ppmp-geometry.json'
-import { buildPpmpWorkbook, type PpmpExportData } from '@/lib/ppmp/workbook'
+import { buildPpmpWorkbook, captionHeight, type PpmpExportData } from '@/lib/ppmp/workbook'
 import { line, samplePpmp } from './helpers/sample-ppmp'
 
 async function render(data: PpmpExportData): Promise<ExcelJS.Worksheet> {
@@ -214,5 +214,23 @@ describe('the printed PPMP matches the GPPB form', () => {
     expect(sheet.pageSetup.orientation).toBe('landscape')
     expect(sheet.pageSetup.fitToWidth).toBe(1)
     expect(sheet.pageSetup.printTitlesRow).toBe('8:10')
+  })
+
+  it('prints the office as the unit line of both signature blocks, and no position', () => {
+    const total = rowWith(sheet, 'I', 'TOTAL BUDGET:')
+    expect(text(sheet, `B${total + 7}`)).toBe('City Health Office')
+    expect(text(sheet, `E${total + 7}`)).toBe('City Health Office')
+    const all: string[] = []
+    sheet.eachRow((r) => r.eachCell((c) => all.push(String(c.value))))
+    expect(all.join('|')).not.toContain('Head of')
+  })
+
+  it('gives a band caption a height that grows with its length', async () => {
+    expect(captionHeight('short')).toBe(15)
+    const long = 'x'.repeat(700)
+    expect(captionHeight(long)).toBeGreaterThan(captionHeight('short'))
+    const s = await render(samplePpmp({ bands: [{ caption: long, rows: [line()] }] }))
+    expect(s.getRow(11).height).toBe(captionHeight(long))
+    expect(s.getRow(11).height).toBeGreaterThanOrEqual(3 * 13)
   })
 })

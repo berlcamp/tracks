@@ -92,6 +92,19 @@ export function bandPpmpRows(
   return bands
 }
 
+/**
+ * Excel does not autofit a merged cell, so a long caption would clip. The height is
+ * estimated from the text and the merged width: bold 10pt runs a little under one
+ * character to a width unit, and a line takes 13 points.
+ */
+export function captionHeight(caption: string): number {
+  const merged = WIDTHS.reduce((sum, w) => sum + w, 0)
+  const perLine = Math.floor(merged * 0.85)
+  const lines = caption.split('\n')
+    .reduce((n, text) => n + Math.max(1, Math.ceil(text.length / perLine)), 0)
+  return Math.max(15, lines * 13 + 2)
+}
+
 export function buildPpmpWorkbook(data: PpmpExportData): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook()
   wb.creator = 'TRACKS'
@@ -119,6 +132,7 @@ export function buildPpmpWorkbook(data: PpmpExportData): ExcelJS.Workbook {
     const caption = put(ws, `A${row}`, band.caption)
     caption.font = font({ bold: true })
     caption.alignment = { vertical: 'middle', wrapText: true }
+    ws.getRow(row).height = captionHeight(band.caption)
     caption.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDEDED' } }
     for (let c = 1; c <= COLUMN_COUNT; c++) ws.getCell(row, c).border = BOX
     row++
@@ -259,7 +273,7 @@ function writeTotal(ws: ExcelJS.Worksheet, r: number, total: string | number) {
 function writeSignatures(ws: ExcelJS.Worksheet, r: number, department: string) {
   const blocks: [string, string, string][] = [
     ['B', 'Prepared by:', department],
-    ['E', 'Submitted by:', `Head of ${department}`],
+    ['E', 'Submitted by:', department],
   ]
   for (const [col, heading, unit] of blocks) {
     put(ws, `${col}${r}`, heading).font = font()
@@ -268,6 +282,8 @@ function writeSignatures(ws: ExcelJS.Worksheet, r: number, department: string) {
     sign.font = font()
     sign.border = { top: THIN }
     sign.alignment = { horizontal: 'center' }
+    // Positions are not held in TRACKS and the form is wet-signed: the line is
+    // printed and left for the signatory to fill in.
     put(ws, `${col}${r + 4}`, 'Position/Designation').font = font()
     ws.getCell(`${col}${r + 4}`).alignment = { horizontal: 'center' }
     const unitCell = put(ws, `${col}${r + 5}`, unit)

@@ -3,13 +3,16 @@
 // comes back null.
 //
 // A plan as it stands is read from v_ppmp_rows and v_ppmp_totals. An issued
-// version is read from `ppmp_versions.snapshot` and from nothing else, so a mode
-// renamed or a line edited since is not in the reprint. Only the file's name
-// reaches for a live row, for the office's code, which the snapshot does not hold.
+// version prints the plan from `ppmp_versions.snapshot` and from nothing else, so a
+// mode renamed or a line edited since is not in the reprint. Two things are read
+// live and neither is plan content: the file's name takes the office's code, which
+// the snapshot does not hold, and the letterhead (A1) is the LGU's own name from
+// lgu_settings.
 
 import { createClient } from '@/lib/supabase/server'
 import { getPpmpDetail, getPpmpVersion } from '@/lib/data/ppmp'
-import { bandPpmpRows, type PpmpExportData } from './workbook'
+import { filenameFor, mapLivePlan, mapSnapshot } from './export-map'
+import type { PpmpExportData } from './workbook'
 
 interface Placement {
   fiscal_year: number
@@ -43,14 +46,6 @@ async function lguLine(): Promise<string> {
   return `${data?.lgu_type ?? 'City'} of ${data?.lgu_name ?? 'Bayugan'}`
 }
 
-function filenameFor(
-  versionNo: number | null, stage: 'indicative' | 'final' | null, year: number, code: string | null,
-): string {
-  const number = versionNo === null ? 'Draft' : versionNo
-  const kind = stage === 'final' ? 'Final' : stage === 'indicative' ? 'Indicative' : 'Draft'
-  return `PPMP No ${number} ${kind} FY${year} ${code ?? 'Office'}.xlsx`.replace(/[^\w .()-]/g, '')
-}
-
 export async function buildPpmpExportData(
   id: string, versionNo?: number,
 ): Promise<{ data: PpmpExportData; filename: string } | null> {
@@ -64,36 +59,18 @@ export async function buildPpmpExportData(
     const version = await getPpmpVersion(id, versionNo)
     if (!version) return null
     const snap = version.snapshot
-    const data: PpmpExportData = {
-      lguLine: lgu,
-      fiscalYear: snap.fiscal_year,
-      department: snap.department,
-      versionNo: snap.version_no,
-      stage: snap.stage,
-      isDraft: false,
-      total: snap.total,
-      bands: bandPpmpRows(snap.rows as unknown as Parameters<typeof bandPpmpRows>[0]),
-    }
     return {
-      data,
+      data: mapSnapshot(snap, lgu),
       filename: filenameFor(snap.version_no, snap.stage, snap.fiscal_year, place.department_code),
     }
   }
 
   const { plan, totals, rows } = detail
-  const printed = plan.stage === null ? null : plan.version_no
-  const data: PpmpExportData = {
-    lguLine: lgu,
-    fiscalYear: place.fiscal_year,
-    department: place.department,
-    versionNo: printed,
-    stage: plan.stage,
-    isDraft: plan.status !== 'issued',
-    total: totals?.total ?? '0.00',
-    bands: bandPpmpRows(rows),
-  }
+  const data = mapLivePlan({
+    plan, totals, rows, lguLine: lgu, fiscalYear: place.fiscal_year, department: place.department,
+  })
   return {
     data,
-    filename: filenameFor(printed, plan.stage, place.fiscal_year, place.department_code),
+    filename: filenameFor(data.versionNo, plan.stage, place.fiscal_year, place.department_code),
   }
 }
