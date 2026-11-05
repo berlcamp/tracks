@@ -2582,6 +2582,334 @@ select tracks_test.eq(
 select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------
+-- P14. Figures that cannot blank the year, and the lock that holds a signature.
+--   Period 2045: an annual document and four supplementals of the CMO's, so each
+--   check has a plan of its own and the head and encoder already provisioned.
+
+\set P45 '''60000000-0000-0000-0000-000000000045'''
+\set AIP45_1 '''70000000-0000-0000-0000-000000000451'''
+\set AIP45_2 '''70000000-0000-0000-0000-000000000452'''
+\set AIP45_3 '''70000000-0000-0000-0000-000000000453'''
+\set AIP45_4 '''70000000-0000-0000-0000-000000000454'''
+\set AIP45_5 '''70000000-0000-0000-0000-000000000455'''
+\set PPA45_1A '''80000000-0000-0000-0000-0000000451a1'''
+\set PPA45_1B '''80000000-0000-0000-0000-0000000451b1'''
+\set PPA45_2 '''80000000-0000-0000-0000-000000045201'''
+\set PPA45_3 '''80000000-0000-0000-0000-000000045301'''
+\set PPA45_4 '''80000000-0000-0000-0000-000000045401'''
+\set PPA45_5 '''80000000-0000-0000-0000-000000045501'''
+\set EN45 '''c0000000-0000-0000-0000-000000000450'''
+
+insert into tracks.aip_periods (id, year, title, status)
+values (:P45, 2045, 'CY 2045 Annual Investment Program', 'approved');
+insert into tracks.aips (id, period_id, department_id, kind, supplemental_no, status) values
+  (:AIP45_1, :P45, :CMO, 'annual', null, 'accepted'),
+  (:AIP45_2, :P45, :CMO, 'supplemental', 1, 'accepted'),
+  (:AIP45_3, :P45, :CMO, 'supplemental', 2, 'accepted'),
+  (:AIP45_4, :P45, :CMO, 'supplemental', 3, 'accepted'),
+  (:AIP45_5, :P45, :CMO, 'supplemental', 4, 'accepted');
+insert into tracks.ppas (id, aip_id, department_id, row_kind, description, sort_order,
+                         amount_ps, amount_mooe, amount_fe, amount_co) values
+  (:PPA45_1A, :AIP45_1, :CMO, 'ppa', 'P14 large A', 1, 0, 90000000000000, 0, 0),
+  (:PPA45_1B, :AIP45_1, :CMO, 'ppa', 'P14 large B', 2, 0, 90000000000000, 0, 0),
+  (:PPA45_2,  :AIP45_2, :CMO, 'ppa', 'P15 signature', 1, 0, 900000, 0, 0),
+  (:PPA45_3,  :AIP45_3, :CMO, 'ppa', 'P16 insert race', 1, 0, 900000, 0, 0),
+  (:PPA45_4,  :AIP45_4, :CMO, 'ppa', 'P16 update race', 1, 0, 900000, 0, 0),
+  (:PPA45_5,  :AIP45_5, :CMO, 'ppa', 'P17 line numbers', 1, 0, 900000, 0, 0);
+insert into tracks.ppa_reviews (ppa_id, stage, decision)
+select id, 'planning', 'approved' from tracks.ppas
+ where aip_id in (:AIP45_1, :AIP45_2, :AIP45_3, :AIP45_4, :AIP45_5);
+insert into tracks.budget_enactments (id, period_id, ordinance_no, enacted_on)
+values (:EN45, :P45, 'AO-2045-1', '2045-01-10');
+
+select tracks_test.login(:PLAN_ADMIN::uuid);
+select tracks.open_ppmp(:AIP45_1::uuid);
+select tracks.open_ppmp(:AIP45_2::uuid);
+select tracks.open_ppmp(:AIP45_3::uuid);
+select tracks.open_ppmp(:AIP45_4::uuid);
+select tracks.open_ppmp(:AIP45_5::uuid);
+select tracks_test.logout();
+
+create or replace function tracks_test.p45(p_n int)
+returns uuid language sql stable as $$
+  select id from tracks.ppmps
+   where aip_id = ('70000000-0000-0000-0000-00000000045' || p_n)::uuid;
+$$;
+grant execute on function tracks_test.p45(int) to authenticated;
+
+-- A read that raises must fail the one test, not vanish from the results: an
+-- error at the psql level records nothing, which reads as one test fewer.
+create or replace function tracks_test.reads_as(p_sql text, p_expected text, p_description text)
+returns void language plpgsql as $$
+declare v_actual text;
+begin
+  execute p_sql into v_actual;
+  insert into tracks_test.results (description, passed, detail)
+  values (p_description, v_actual is not distinct from p_expected,
+          case when v_actual is distinct from p_expected
+               then format('expected %s, got %s', p_expected, v_actual) end);
+exception when others then
+  insert into tracks_test.results (description, passed, detail)
+  values (p_description, false, format('raised %s: %s', sqlstate, sqlerrm));
+end $$;
+grant execute on function tracks_test.reads_as(text, text, text) to authenticated;
+
+-- P14a. A plan with no lines still reads to two decimals. The screens and the
+-- printed form take these strings as the database sends them.
+select tracks_test.reads_as(
+  format('select total::text from tracks.v_ppmp_totals where ppmp_id = %L', tracks_test.p45(5)),
+  '0.00', 'P14a. A plan with no lines totals 0.00, to two decimals');
+select tracks_test.reads_as(
+  format('select programmed::text || '' / '' || remaining::text from tracks.v_ppmp_ppa_standing where ppmp_id = %L',
+         tracks_test.p45(5)),
+  '0.00 / 900000.00', 'P14a. ... and a PPA with no lines stands at 0.00 programmed, all of it remaining');
+
+-- P14b. The cap on a line, and the cap on a limit.
+select tracks_test.raises(
+  format('select tracks_test.add_full_line(gen_random_uuid(), %L, 60000000000000)', :PPA45_1A),
+  '23514', 'ppmp_items_amount_cap', 'P14b. A line of 60 trillion pesos is refused by the cap');
+select tracks_test.raises(
+  format('select tracks_test.add_full_line(gen_random_uuid(), %L, 1000000000000.01)', :PPA45_1A),
+  '23514', 'ppmp_items_amount_cap', 'P14b. ... and so is one centavo over a trillion');
+select tracks_test.raises(
+  format($$insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+           values (%L, %L, 1000000000000.01, 'P14b')$$, :EN45, :PPA45_1A),
+  '23514', 'ppa_budget_adjustments_limit_cap', 'P14b. An enacted limit over a trillion is refused by the cap');
+select tracks_test.reads_as(
+  format($$with a as (insert into tracks.ppa_budget_adjustments (enactment_id, ppa_id, enacted_limit, reason)
+           values (%L, %L, 1000000000000, 'P14b') returning enacted_limit)
+           select enacted_limit::text from a$$, :EN45, :PPA45_2),
+  '1000000000000.00', 'P14b. ... and one of exactly a trillion stands');
+delete from tracks.ppa_budget_adjustments where enactment_id = :EN45;
+
+-- P14c. 120 lines at the cap come to 120 trillion, beyond numeric(16,2). Nothing
+-- may raise: the period's plan list is one query, so one raise blanks the year.
+select tracks_test.add_full_line(gen_random_uuid(),
+         case when n <= 90 then :PPA45_1A::uuid else :PPA45_1B::uuid end, 1000000000000)
+  from generate_series(1, 120) n;
+select tracks_test.reads_as(
+  format('select total::text from tracks.v_ppmp_totals where ppmp_id = %L', tracks_test.p45(1)),
+  '120000000000000.00', 'P14c. A plan''s total past numeric(16,2) reads, in full');
+select tracks_test.reads_as(
+  format($$select programmed::text || ' / ' || remaining::text || ' / ' || over_limit::text
+             from tracks.v_ppmp_ppa_standing where ppa_id = %L$$, :PPA45_1A),
+  '90000000000000.00 / 0.00 / false', 'P14c. ... a PPA''s standing reads');
+select tracks_test.reads_as(
+  format($$select total::text from tracks.v_ppmp_period_totals
+            where period_id = %L and kind = 'annual' and fund_id is null and is_city$$, :P45),
+  '120000000000000.00', 'P14c. ... and so does the city''s figure');
+select tracks_test.login(:CMO_ENC_AUTH::uuid);
+select tracks_test.reads_as(
+  format('select count(*)::text from tracks.v_ppmp_totals where period_id = %L', :P45),
+  '5', 'P14c. ... and the whole period''s plan list still reads for an encoder');
+select tracks_test.logout();
+
+-- P14d. Rebuilt views keep what they were built with.
+select tracks_test.ok(
+  (select bool_and('security_invoker=true' = any (c.reloptions)) and count(*) = 3
+     from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'tracks'
+      and c.relname in ('v_ppmp_ppa_standing', 'v_ppmp_totals', 'v_ppmp_period_totals')),
+  'P14d. The three rebuilt views are security_invoker');
+select tracks_test.ok(
+  (select bool_and(has_table_privilege('authenticated', 'tracks.' || v, 'SELECT')
+                   and not has_table_privilege('authenticated', 'tracks.' || v, 'INSERT')
+                   and not has_table_privilege('authenticated', 'tracks.' || v, 'UPDATE')
+                   and not has_table_privilege('authenticated', 'tracks.' || v, 'DELETE'))
+     from unnest(array['v_ppmp_ppa_standing', 'v_ppmp_totals', 'v_ppmp_period_totals']) v),
+  'P14d. ... and authenticated may read them and do nothing else');
+
+-- P14e. And the plan can go the whole way at that size.
+insert into tracks.ppmp_item_reviews (item_id, stage, decision)
+select id, 'department', 'approved' from tracks.ppmp_items where ppmp_id = tracks_test.p45(1);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.reads_as(
+  format('select (tracks.submit_ppmp(%L)).status', tracks_test.p45(1)),
+  'submitted', 'P14e. A plan past numeric(16,2) can be submitted');
+select tracks_test.logout();
+insert into tracks.ppmp_item_reviews (item_id, stage, decision)
+select id, 'bac', 'approved' from tracks.ppmp_items where ppmp_id = tracks_test.p45(1);
+select tracks_test.login(:BAC_AUTH::uuid);
+select tracks_test.reads_as(
+  format('select (tracks.issue_ppmp(%L)).status', tracks_test.p45(1)),
+  'issued', 'P14e. ... and issued');
+select tracks_test.logout();
+select tracks_test.reads_as(
+  format($$select snapshot ->> 'total' from tracks.ppmp_versions where ppmp_id = %L$$, tracks_test.p45(1)),
+  '120000000000000.00', 'P14e. ... with the whole figure in the snapshot');
+
+-- ---------------------------------------------------------------------------
+-- P15. Issuing needs the head's signature as well as the BAC's.
+--   The second line is planted while logged out, standing for a write that got
+--   in behind the signature: submitted, read by the BAC, unsigned by the head.
+\set L45_2A '''e0000000-0000-0000-0000-000000004521'''
+\set L45_2B '''e0000000-0000-0000-0000-000000004522'''
+select tracks_test.add_full_line(:L45_2A::uuid, :PPA45_2::uuid);
+insert into tracks.ppmp_item_reviews (item_id, stage, decision)
+values (:L45_2A, 'department', 'approved');
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks.submit_ppmp(tracks_test.p45(2));
+select tracks_test.logout();
+select tracks_test.add_full_line(:L45_2B::uuid, :PPA45_2::uuid);
+update tracks.ppmp_items set sort_order = 60 where id = :L45_2B;
+insert into tracks.ppmp_item_reviews (item_id, stage, decision)
+values (:L45_2A, 'bac', 'approved'), (:L45_2B, 'bac', 'approved');
+select tracks_test.login(:BAC_AUTH::uuid);
+select tracks_test.raises(
+  format('select tracks.issue_ppmp(%L)', tracks_test.p45(2)),
+  '23514', '1 line(s) are not approved by the department head (line no. 2)',
+  'P15a. A plan with a line the head has not approved cannot be issued, and the refusal names it');
+select tracks_test.logout();
+select tracks_test.eq(
+  (select status from tracks.ppmps where id = tracks_test.p45(2)), 'submitted',
+  'P15a. ... and it stays submitted');
+
+-- ---------------------------------------------------------------------------
+-- P16. Two sessions at once. The first holds its transaction open; the second
+-- starts while it is open and is judged once it has committed. A policy cannot
+-- see that commit, because its stable functions read the statement's snapshot.
+
+create extension if not exists dblink schema tracks_test;
+
+-- Runs p_holder_sql in a transaction as one person, starts p_writer_sql as
+-- another, waits until that writer is blocked or done, then commits the first.
+-- Returns 'ok' or the writer's error.
+create or replace function tracks_test.race(
+  p_holder uuid, p_holder_sql text, p_writer uuid, p_writer_sql text)
+returns text language plpgsql as $$
+declare
+  v_base text := format('dbname=%s port=%s host=%s', current_database(),
+                        current_setting('port'), split_part(current_setting('unix_socket_directories'), ',', 1));
+  v_result text;
+  v_rows int;
+  v_i int;
+begin
+  perform tracks_test.dblink_connect('race_h', v_base || ' application_name=tracks_race_h');
+  perform tracks_test.dblink_connect('race_w', v_base || ' application_name=tracks_race_w');
+  perform * from tracks_test.dblink('race_h', format('select tracks_test.login(%L::uuid)', p_holder)) as t(r text);
+  perform * from tracks_test.dblink('race_w', format('select tracks_test.login(%L::uuid)', p_writer)) as t(r text);
+  perform tracks_test.dblink_exec('race_h', 'begin');
+  perform * from tracks_test.dblink('race_h', p_holder_sql) as t(r text);
+  perform tracks_test.dblink_send_query('race_w', p_writer_sql);
+
+  for v_i in 1..100 loop
+    perform pg_stat_clear_snapshot();
+    exit when tracks_test.dblink_is_busy('race_w') = 0;
+    exit when exists (select 1 from pg_stat_activity
+                       where application_name = 'tracks_race_w' and wait_event_type = 'Lock');
+    perform pg_sleep(0.05);
+  end loop;
+
+  perform tracks_test.dblink_exec('race_h', 'commit');
+
+  select count(*) into v_rows
+    from tracks_test.dblink_get_result('race_w', false) as t(r text);
+  v_result := case when v_rows > 0 then 'ok'
+                   else tracks_test.dblink_error_message('race_w') end;
+  perform * from tracks_test.dblink_get_result('race_w', false) as t(r text);
+  perform tracks_test.dblink_disconnect('race_h');
+  perform tracks_test.dblink_disconnect('race_w');
+  return v_result;
+exception when others then
+  -- A connection left open would make every later race fail on its name.
+  perform tracks_test.dblink_disconnect(c)
+     from unnest(tracks_test.dblink_get_connections()) c;
+  raise;
+end $$;
+
+-- P16a. A line started before the head's submission commits does not land after it.
+\set L45_3A '''e0000000-0000-0000-0000-000000004531'''
+select tracks_test.add_full_line(:L45_3A::uuid, :PPA45_3::uuid);
+insert into tracks.ppmp_item_reviews (item_id, stage, decision)
+values (:L45_3A, 'department', 'approved');
+select tracks_test.reads_as(
+  format('select tracks_test.race(%L, %L, %L, %L) like %L',
+    :CMO_HEAD,
+    format('select tracks.submit_ppmp(%L)', tracks_test.p45(3)),
+    :CMO_ENC_AUTH,
+    format($q$select (tracks.insert_ppmp_item(%L, %L, null, null,
+             '{"description":"Landed late","procurement_type":"goods","quantity":1,"unit":"pc","unit_cost":10}'::jsonb)).id::text$q$,
+           tracks_test.p45(3), :PPA45_3),
+    '%This plan is locked%'),
+  'true', 'P16a. An insert racing the submission is refused once the submission commits');
+select tracks_test.eq(
+  (select count(*) from tracks.ppmp_items where ppmp_id = tracks_test.p45(3)), 1::bigint,
+  'P16a. ... and nothing landed in the submitted plan');
+
+-- P16b. A control, and the order that could deadlock in reverse.
+\set L45_4A '''e0000000-0000-0000-0000-000000004541'''
+\set L45_4B '''e0000000-0000-0000-0000-000000004542'''
+\set L45_4C '''e0000000-0000-0000-0000-000000004543'''
+select tracks_test.add_full_line(:L45_4A::uuid, :PPA45_4::uuid);
+select tracks_test.add_full_line(:L45_4B::uuid, :PPA45_4::uuid);
+select tracks_test.add_full_line(:L45_4C::uuid, :PPA45_4::uuid);
+select tracks_test.reads_as(
+  format('select tracks_test.race(%L, %L, %L, %L)',
+    :CMO_HEAD,
+    format($q$select tracks.review_ppmp_item(%L, 'approved')$q$, :L45_4B),
+    :CMO_ENC_AUTH,
+    format($q$update tracks.ppmp_items set description = 'Edited beside it' where id = %L returning id::text$q$, :L45_4A)),
+  'ok', 'P16b. An edit waiting on the head''s approval of ANOTHER line goes through afterwards');
+select tracks_test.eq(
+  (select description from tracks.ppmp_items where id = :L45_4A), 'Edited beside it',
+  'P16b. ... and its change stands');
+select tracks_test.reads_as(
+  format('select tracks_test.race(%L, %L, %L, %L)',
+    :CMO_ENC_AUTH,
+    format($q$update tracks.ppmp_items set description = 'Edited first' where id = %L$q$, :L45_4C),
+    :CMO_HEAD,
+    format($q$select (tracks.review_ppmp_item(%L, 'approved')).decision$q$, :L45_4C)),
+  'ok', 'P16b. A head approving a line mid-edit waits and approves what was committed, with no deadlock');
+select tracks_test.ok(
+  (select description = 'Edited first' from tracks.ppmp_items where id = :L45_4C)
+  and (select dept_status = 'approved' from tracks.v_ppmp_item_status where item_id = :L45_4C),
+  'P16b. ... and both the edit and the approval stand');
+
+-- P16c. An edit started before the head's approval commits does not land after it.
+select tracks_test.reads_as(
+  format('select tracks_test.race(%L, %L, %L, %L) like %L',
+    :CMO_HEAD,
+    format($q$select tracks.review_ppmp_item(%L, 'approved')$q$, :L45_4A),
+    :CMO_ENC_AUTH,
+    format($q$update tracks.ppmp_items set description = 'Changed under the head' where id = %L returning id::text$q$, :L45_4A),
+    '%This plan is locked%'),
+  'true', 'P16c. An edit racing the head''s approval is refused once the approval commits');
+select tracks_test.eq(
+  (select description from tracks.ppmp_items where id = :L45_4A), 'Edited beside it',
+  'P16c. ... so the head signed the figure the head read');
+
+-- ---------------------------------------------------------------------------
+-- P17. A refusal at submission says which line.
+\set L45_5A '''e0000000-0000-0000-0000-000000004551'''
+\set L45_5B '''e0000000-0000-0000-0000-000000004552'''
+\set L45_5C '''e0000000-0000-0000-0000-000000004553'''
+select tracks_test.add_full_line(:L45_5A::uuid, :PPA45_5::uuid);
+select tracks_test.add_full_line(:L45_5B::uuid, :PPA45_5::uuid);
+select tracks_test.add_full_line(:L45_5C::uuid, :PPA45_5::uuid);
+update tracks.ppmp_items set sort_order = 1 where id = :L45_5A;
+update tracks.ppmp_items set sort_order = 2, delivery_start = null where id = :L45_5B;
+update tracks.ppmp_items set sort_order = 3, source_of_funds = null where id = :L45_5C;
+insert into tracks.ppmp_item_reviews (item_id, stage, decision)
+select id, 'department', 'approved' from tracks.ppmp_items where ppmp_id = tracks_test.p45(5);
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p45(5)),
+  '23514', '2 line(s) are incomplete (line no. 2, 3)',
+  'P17a. Incomplete lines are named by number, though the first of the plan is whole');
+select tracks_test.logout();
+
+update tracks.ppmp_items set delivery_start = '2045-04-01', source_of_funds = 'General Fund'
+ where ppmp_id = tracks_test.p45(5);
+update tracks.ppmps set version_no = 2 where id = tracks_test.p45(5);
+update tracks.ppmp_items set size_spec = 'A4' where id = :L45_5C;
+select tracks_test.login(:CMO_HEAD::uuid);
+select tracks_test.raises(
+  format('select tracks.submit_ppmp(%L)', tracks_test.p45(5)),
+  '23514', '1 line(s) changed in this update need the basis of change in the remarks (line no. 3)',
+  'P17b. Lines changed without a basis are named by number');
+select tracks_test.logout();
+
+-- ---------------------------------------------------------------------------
 -- P2l. MUST STAY LAST: wipes the programme.
 select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
 select tracks.delete_programme_data('DELETE');

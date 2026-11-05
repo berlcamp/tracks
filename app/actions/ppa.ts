@@ -7,6 +7,7 @@ import { staleOfficeMessage } from '@/lib/auth/stale-office'
 import { getRowHistory } from '@/lib/data/aip'
 import { ppaSchema, insertRowSchema } from '@/lib/validations/ppa'
 import { routes } from '@/lib/routes'
+import { ppaDeleteRefusal } from '@/lib/ppmp/refusals'
 import { fail, type ActionResult } from './types'
 import type { PpaRevision } from '@/types/tracks'
 
@@ -168,10 +169,9 @@ function friendly(message: string): string {
   if (message.includes('ppas_schedule_order')) {
     return 'The completion date cannot be before the start date.'
   }
-  // The PPA is the anchor of procurement lines, restricted on delete.
-  if (message.includes('ppmp_items')) {
-    return 'This PPA has procurement lines. Remove them first.'
-  }
+  // The PPA is the anchor of procurement lines and enacted limits, restricted on delete.
+  const procurement = ppaDeleteRefusal(message)
+  if (procurement) return procurement
   if (message.includes('row-level security')) {
     return 'This AIP is locked. You can only change items City Planning returned to you.'
   }

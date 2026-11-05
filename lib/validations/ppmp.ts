@@ -5,12 +5,19 @@ import { z } from 'zod'
  *
  * Quantity and money stay strings: the database holds numeric, and a float in
  * between would round what an officer typed. They are checked for shape here and
- * judged for range by the table's own constraints.
+ * judged for range by the table's own constraints. The ceilings are repeated only
+ * so that a figure past them gets a sentence: each compares one typed figure, and
+ * what the two multiply to is the table's to judge.
  */
 const decimal = (places: number) =>
   z.string().trim()
     .transform((v) => v.replace(/,/g, ''))
     .pipe(z.string().regex(new RegExp(`^\\d+(\\.\\d{1,${places}})?$`), 'Enter a number'))
+
+/** ppmp_items_amount_cap and ppa_budget_adjustments_limit_cap. */
+const PESO_CEILING = 1_000_000_000_000
+/** quantity is numeric(14,3). */
+const QUANTITY_LIMIT = 100_000_000_000
 
 const text = z.string().trim().max(2000).nullish()
   .transform((v) => (v ? v : null))
@@ -28,7 +35,9 @@ export const ppmpSchema = z.object({
   procurementType: z.enum(['goods', 'goods_gss', 'infrastructure', 'consulting']),
   byAdministration: z.boolean().default(false),
   lotLabel: text,
-  quantity: decimal(3).refine((v) => Number(v) > 0, 'Quantity must be more than zero'),
+  quantity: decimal(3)
+    .refine((v) => Number(v) > 0, 'Quantity must be more than zero')
+    .refine((v) => Number(v) < QUANTITY_LIMIT, 'That quantity is too large.'),
   unit: z.string().trim().min(1, 'A unit is required').max(100),
   sizeSpec: text,
   modeId: optionalUuid,
@@ -38,7 +47,8 @@ export const ppmpSchema = z.object({
   deliveryStart: month,
   deliveryEnd: month,
   sourceOfFunds: text,
-  unitCost: decimal(2),
+  unitCost: decimal(2)
+    .refine((v) => Number(v) <= PESO_CEILING, 'A unit cost cannot be more than ₱1,000,000,000,000.'),
   supportingDocuments: z.array(z.string().trim().min(1)).default([]),
   marketScopingAttached: z.boolean().default(false),
   remarks: text,
@@ -86,7 +96,8 @@ export const adjustmentSchema = z.object({
   periodId: z.uuid(),
   enactmentId: z.uuid(),
   ppaId: z.uuid(),
-  enactedLimit: decimal(2),
+  enactedLimit: decimal(2)
+    .refine((v) => Number(v) <= PESO_CEILING, 'A limit cannot be more than ₱1,000,000,000,000.'),
   reason: reasonSchema,
 })
 

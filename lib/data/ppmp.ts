@@ -5,6 +5,7 @@
 // added up here; quantities and pesos are passed on as the database sent them.
 
 import { createClient } from '@/lib/supabase/server'
+import { readAllPages } from './pages'
 import type {
   BudgetEnactment, EnactablePpa, PpaBudgetAdjustment, Ppmp, PpmpItemRevision, PpmpPpaStanding, PpmpRow, PpmpStatus,
   PpmpPeriodTotals, PpmpTotals, PpmpVersion, ProcurementMode,
@@ -31,7 +32,9 @@ export async function listPpmpTotals(
   if (opts.fundId === null) query = query.is('fund_id', null)
   else if (opts.fundId) query = query.eq('fund_id', opts.fundId)
   if (opts.status) query = query.eq('status', opts.status)
-  const { data } = await query
+  const { data, error } = await query
+  // Dropped, a failed read reaches every screen as "this year has no plans".
+  if (error) throw new Error(error.message)
   return (data ?? []) as PpmpTotals[]
 }
 
@@ -47,7 +50,8 @@ export async function listPeriodPpmpTotals(
   let query = supabase.from('v_ppmp_period_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
   query = fundId ? query.eq('fund_id', fundId) : query.is('fund_id', null)
-  const { data } = await query
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
   return (data ?? []) as PpmpPeriodTotals[]
 }
 
@@ -62,8 +66,10 @@ export interface PpmpDetail {
 /** A plan with its lines, per-PPA standing and issued versions; null when RLS shows none. */
 export async function getPpmpDetail(id: string): Promise<PpmpDetail | null> {
   const supabase = await createClient()
-  const { data: plan } = await supabase
+  const { data: plan, error } = await supabase
     .from('ppmps').select('*').eq('id', id).maybeSingle<Ppmp>()
+  // An id that is not a uuid names no plan. Anything else is a read that failed.
+  if (error && error.code !== '22P02') throw new Error(error.message)
   if (!plan) return null
 
   const [totals, standing, rows, versions] = await Promise.all([
@@ -74,6 +80,11 @@ export async function getPpmpDetail(id: string): Promise<PpmpDetail | null> {
     supabase.from('ppmp_versions').select('id, version_no, stage, issued_at')
       .eq('ppmp_id', id).order('version_no', { ascending: false }),
   ])
+
+  // A plan read without its lines is a screen with nothing to act on, and an export
+  // of nothing: neither may pass for a plan that has none.
+  const failed = [totals.error, standing.error, rows.error, versions.error].find(Boolean)
+  if (failed) throw new Error(failed.message)
 
   return {
     plan,
@@ -153,10 +164,13 @@ export async function listEnactmentPlans(periodId: string): Promise<EnactmentPla
 /** The period's approved PPAs with their AIP limit and the limit an ordinance last gave them. */
 export async function listEnactablePpas(periodId: string): Promise<EnactablePpa[]> {
   const supabase = await createClient()
-  const { data } = await supabase
+  return readAllPages<EnactablePpa>((from, to) => supabase
     .from('v_enactable_ppas').select('*').eq('period_id', periodId)
-    .order('department_sort').order('sort_order')
-  return (data ?? []) as EnactablePpa[]
+    // sort_order repeats across an office's documents, so ppa_id settles the order
+    // a page boundary depends on.
+    .order('department_sort').order('sort_order').order('ppa_id')
+    .range(from, to)
+    .returns<EnactablePpa[]>())
 }
 
 /** What one ordinance set, newest first. */

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireSession } from '@/lib/auth/session'
 import { staleOfficeMessage } from '@/lib/auth/stale-office'
 import { routes } from '@/lib/routes'
+import { friendlyPpmpRefusal } from '@/lib/ppmp/refusals'
 import { getPpmpItemHistory } from '@/lib/data/ppmp'
 import { fail, type ActionResult } from './types'
 import {
@@ -33,27 +34,7 @@ async function refusal(
   const { data } = await supabase
     .from('ppmps').select('aip_id').eq('id', ppmpId).maybeSingle<{ aip_id: string }>()
   const stale = data ? await staleOfficeMessage({ aipId: data.aip_id }) : null
-  return stale ?? friendly(message)
-}
-
-function friendly(message: string): string {
-  if (message.includes('row-level security')) {
-    return 'This plan is locked. A line can be changed only while the plan is a draft, '
-      + 'or while it is returned and the BAC returned that line.'
-  }
-  if (message.includes('ppmp_items_administration_has_no_tender')) {
-    return 'A line done by administration has no mode, conference or procurement dates.'
-  }
-  if (message.includes('ppmp_items_procurement_order')) {
-    return 'Procurement cannot end before it starts.'
-  }
-  if (message.includes('ppmp_items_delivery_order')) {
-    return 'Delivery cannot end before it starts.'
-  }
-  if (message.includes('procurement_modes_name_key')) {
-    return 'A mode of procurement with that name already exists.'
-  }
-  return message
+  return stale ?? friendlyPpmpRefusal(message)
 }
 
 function itemValues(v: PpmpInput) {
@@ -317,7 +298,7 @@ export async function recordAdjustment(input: unknown): Promise<ActionResult> {
       p_enacted_limit: parsed.enactedLimit,
       p_reason: parsed.reason,
     })
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(friendlyPpmpRefusal(error.message))
 
     revalidatePath(routes.ppmpEnactments)
     revalidatePath(routes.ppmps)
@@ -365,11 +346,11 @@ export async function saveProcurementMode(input: unknown): Promise<ActionResult>
     if (parsed.id) {
       const { data, error } = await supabase
         .from('procurement_modes').update(values).eq('id', parsed.id).select('id')
-      if (error) throw new Error(friendly(error.message))
+      if (error) throw new Error(friendlyPpmpRefusal(error.message))
       if (!data || data.length === 0) throw new Error('Only the planning administrator edits modes.')
     } else {
       const { error } = await supabase.from('procurement_modes').insert(values)
-      if (error) throw new Error(friendly(error.message))
+      if (error) throw new Error(friendlyPpmpRefusal(error.message))
     }
 
     revalidatePath(routes.settings)
