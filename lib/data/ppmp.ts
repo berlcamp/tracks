@@ -6,7 +6,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import type {
-  BudgetEnactment, Ppmp, PpmpItemRevision, PpmpPpaStanding, PpmpRow, PpmpStatus,
+  BudgetEnactment, EnactablePpa, PpaBudgetAdjustment, Ppmp, PpmpItemRevision, PpmpPpaStanding, PpmpRow, PpmpStatus,
   PpmpTotals, PpmpVersion, ProcurementMode,
 } from '@/types/tracks'
 
@@ -132,4 +132,22 @@ export async function listEnactmentPlans(periodId: string): Promise<EnactmentPla
     ((data ?? []) as { id: string; enactment_id: string | null }[])
       .map((p) => [p.id, p.enactment_id]))
   return totals.map((t) => ({ ...t, enactment_id: linked.get(t.ppmp_id) ?? null }))
+}
+
+/** The period's approved PPAs with their AIP limit and the limit an ordinance last gave them. */
+export async function listEnactablePpas(periodId: string): Promise<EnactablePpa[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('v_enactable_ppas').select('*').eq('period_id', periodId)
+    .order('department_sort').order('sort_order')
+  return (data ?? []) as EnactablePpa[]
+}
+
+/** What one ordinance set, newest first. */
+export async function listAdjustments(enactmentId: string): Promise<PpaBudgetAdjustment[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('ppa_budget_adjustments').select('*').eq('enactment_id', enactmentId)
+    .order('recorded_at', { ascending: false })
+  return (data ?? []) as PpaBudgetAdjustment[]
 }

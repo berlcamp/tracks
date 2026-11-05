@@ -177,6 +177,69 @@ async function submitPlan(page: Page): Promise<void> {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Submit to BAC' }).click()
 }
 
+/** Budget records an ordinance for the year and leaves the page open on it. */
+async function recordOrdinance(page: Page, periodId: string, ordinanceNo: string): Promise<void> {
+  await signIn(page, BUDGET_EMAIL)
+  await page.goto(`/ppmp/enactments?period=${periodId}`)
+  await expect(page.getByRole('heading', { name: 'Enacted budget' })).toBeVisible()
+  await page.getByLabel('Ordinance number').fill(ordinanceNo)
+  await page.getByLabel('Date enacted').fill('2025-06-30')
+  await page.getByRole('button', { name: 'Record ordinance' }).click()
+  await expect(page.getByText('Ordinance recorded.')).toBeVisible({ timeout: 30_000 })
+  // The demo year already holds an ordinance, and the page opens on the newest by date.
+  await page.getByRole('link', { name: new RegExp(`^${ordinanceNo} `) }).click()
+  await expect(page.getByRole('heading', { name: `Limits set by ${ordinanceNo}` }))
+    .toBeVisible({ timeout: 30_000 })
+}
+
+/** Sets the limit on the Health Office's operations PPA, from the open enactments page. */
+async function setOperationsLimit(page: Page, limit: string, reason: string): Promise<void> {
+  await page.getByLabel('Search approved PPAs').fill(`${HEALTH_OFFICE} ${OPERATIONS}`)
+  const row = page.locator('tbody tr').filter({ hasText: HEALTH_OFFICE }).filter({ hasText: OPERATIONS })
+  await row.getByRole('button', { name: /^Set limit for/ }).click()
+  const form = page.getByRole('form', { name: /^Limit for/ })
+  await form.getByLabel('New limit (pesos)').fill(limit)
+  await form.getByLabel('Reason').fill(reason)
+  await form.getByRole('button', { name: 'Save limit' }).click()
+  await expect(page.getByText('Limit recorded.')).toBeVisible({ timeout: 30_000 })
+}
+
+/** Links the Health Office's plan to the ordinance on screen, through the confirmation. */
+async function linkHealthPlan(page: Page): Promise<void> {
+  await page.getByRole('checkbox', { name: new RegExp(`^Select ${HEALTH_OFFICE}`) }).click()
+  await page.getByRole('button', { name: /^Link to this ordinance/ }).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('next submission Final')
+  await expect(confirm).toContainText('issued as Indicative first')
+  await confirm.getByRole('button', { name: 'Link plans' }).click()
+  await expect(page.getByText('Linked 1 plan.')).toBeVisible({ timeout: 30_000 })
+}
+
+/** The CHO head encodes one line under the operations PPA, reads it and submits the plan. */
+async function headSubmitsOneLine(
+  page: Page, plan: string, line: { description: string; unitCost: string },
+): Promise<void> {
+  await signIn(page, OTHER_DEPARTMENT_EMAIL)
+  await page.goto(plan)
+  await addCompleteLine(page, OPERATIONS, { ...line, quantity: '1' })
+  await expect(page.getByRole('row').filter({ hasText: line.description })).toBeVisible({ timeout: 30_000 })
+  await decide(page, 1, 'Approve')
+  await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+  await submitPlan(page)
+  await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+}
+
+/** The BAC reads the one line and issues the plan. */
+async function bacIssues(page: Page, plan: string): Promise<void> {
+  await signIn(page, BAC_EMAIL)
+  await page.goto(plan)
+  await decide(page, 1, 'Approve')
+  await expect(page.getByText('BAC: Approved')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Issue' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Issue' }).click()
+  await expect(planStands(page, 'Issued')).toBeVisible({ timeout: 30_000 })
+}
+
 test.describe('procurement plans', () => {
   // Demo mode is shared state: left on, its banner puts a second "Open" link on
   // every page and the specs that open the first submission follow it into the
@@ -645,6 +708,96 @@ test.describe('procurement plans', () => {
     await submitPlan(page)
     await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
     await expect(planStands(page, 'No. 2')).toBeVisible()
+  })
+
+  test('Budget records an ordinance, sets a limit and links a plan, and the next submission is Final', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+
+    await recordOrdinance(page, periodId, 'AO-E2E-1')
+    await setOperationsLimit(page, '5000', 'The Council cut this line.')
+    await expect(page.getByRole('heading', { name: 'Limits set by AO-E2E-1' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'The Council cut this line.' })).toBeVisible({ timeout: 30_000 })
+    await linkHealthPlan(page)
+
+    // The head's plan now reads on the enacted basis, with the new limit.
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await expect(band(page, OPERATIONS)).toContainText('Enacted', { timeout: 30_000 })
+    await expect(band(page, OPERATIONS)).toContainText('5,000.00')
+
+    await addCompleteLine(page, OPERATIONS, { description: 'A line within the Council\'s figure', quantity: '1', unitCost: '4000' })
+    await expect(page.getByRole('row').filter({ hasText: 'within the Council' })).toBeVisible({ timeout: 30_000 })
+    await decide(page, 1, 'Approve')
+    await expect(page.getByText('1 of 1 approved by the head')).toBeVisible({ timeout: 30_000 })
+    await submitPlan(page)
+    await expect(planStands(page, 'Submitted to BAC')).toBeVisible({ timeout: 30_000 })
+    await expect(planStands(page, 'Final')).toBeVisible()
+    expect(plan).toMatch(/\/ppmp\//)
+  })
+
+  test('a department account cannot reach the enacted budget', async ({ page }) => {
+    test.slow()
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto('/ppmp/enactments')
+    await page.waitForURL(/\/dashboard/)
+    await expect(page.getByRole('heading', { name: 'Enacted budget' })).toHaveCount(0)
+  })
+
+  test('an issued Indicative plan with an ordinance linked prompts the head to start the update', async ({ page }) => {
+    test.setTimeout(420_000)
+    const periodId = await freshChoPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await headSubmitsOneLine(page, plan, { description: 'A line issued as Indicative', unitCost: '100' })
+    await bacIssues(page, plan)
+    await expect(planStands(page, 'Indicative')).toBeVisible()
+
+    // The ordinance is enacted afterwards, so the issued version stands as printed.
+    await recordOrdinance(page, periodId, 'AO-E2E-2')
+    await linkHealthPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    await expect(page.getByText('An appropriation ordinance is linked to this plan.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: 'Start the update' })).toBeVisible()
+    await expect(planStands(page, 'Indicative')).toBeVisible()
+  })
+
+  test('an issued plan left over its limit shows a warning naming the PPA', async ({ page }) => {
+    test.setTimeout(480_000)
+    const periodId = await freshChoPlan(page)
+
+    // Enacted at 50,000 and linked while a draft, so the plan is issued as a Final…
+    await recordOrdinance(page, periodId, 'AO-E2E-3')
+    await setOperationsLimit(page, '50000', 'Enacted figure.')
+    await linkHealthPlan(page)
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await openPlan(page, periodId, HEALTH_OFFICE)
+    const plan = page.url()
+    await headSubmitsOneLine(page, plan, { description: 'A line near the limit', unitCost: '40000' })
+    await bacIssues(page, plan)
+    await expect(planStands(page, 'Final')).toBeVisible()
+    await expect(page.getByText('This issued plan now stands over its limit.')).toHaveCount(0)
+
+    // …and a lower limit set afterwards leaves it over, without rewriting it.
+    await signIn(page, BUDGET_EMAIL)
+    await page.goto(`/ppmp/enactments?period=${periodId}`)
+    await page.getByRole('link', { name: /^AO-E2E-3 / }).click()
+    await expect(page.getByRole('heading', { name: 'Limits set by AO-E2E-3' })).toBeVisible({ timeout: 30_000 })
+    await setOperationsLimit(page, '10000', 'The Council revised the figure.')
+
+    await signIn(page, OTHER_DEPARTMENT_EMAIL)
+    await page.goto(plan)
+    const warning = page.getByText('This issued plan now stands over its limit.')
+    await expect(warning).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(new RegExp(`${OPERATIONS}.*The issued version stands as printed`)))
+      .toBeVisible()
+    await expect(planStands(page, 'Issued')).toBeVisible()
   })
 
   test('a plan that cannot be read is not found, a hidden demo plan included', async ({ page }) => {

@@ -416,6 +416,33 @@ export interface ProcurementMode {
   sort_order: number
 }
 
+/** A row of tracks.v_enactable_ppas: a PPA City Planning passed, with the limit each source gives it. */
+export interface EnactablePpa {
+  ppa_id: string
+  period_id: string
+  aip_id: string
+  department_id: string
+  department_name: string
+  department_sort: number
+  ref_code: string | null
+  description: string
+  sort_order: number
+  aip_limit: string | number
+  /** Null when no ordinance has set a limit on it. */
+  current_limit: string | number | null
+  current_ordinance_no: string | null
+}
+
+export interface PpaBudgetAdjustment {
+  id: string
+  enactment_id: string
+  ppa_id: string
+  enacted_limit: string | number
+  reason: string
+  recorded_by: string | null
+  recorded_at: string
+}
+
 export interface BudgetEnactment {
   id: string
   period_id: string

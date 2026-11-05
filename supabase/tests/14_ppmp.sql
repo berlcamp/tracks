@@ -2433,6 +2433,17 @@ select (select count(*) from tracks.procurement_modes)    as modes,
 grant select on ppmp_wipe_baseline to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- P12. The PPAs an ordinance can set a limit on
+select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
+select tracks_test.ok(
+  (select aip_limit = 150000 and current_limit = 120000 and current_ordinance_no is not null
+     from tracks.v_enactable_ppas where ppa_id = :PPA_A)
+  and not exists (select 1 from tracks.v_enactable_ppas where ppa_id = :H1)
+  and not exists (select 1 from tracks.v_enactable_ppas where ppa_id = :PPA_B),
+  'P12a. An approved PPA stands with its AIP limit (MOOE + CO) and a latest ordinance''s figure; a heading and an unapproved PPA do not');
+select tracks_test.logout();
+
+-- ---------------------------------------------------------------------------
 -- P2l. MUST STAY LAST: wipes the programme.
 select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
 select tracks.delete_programme_data('DELETE');

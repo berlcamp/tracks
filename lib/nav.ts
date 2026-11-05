@@ -40,6 +40,8 @@ export const NAV: NavSection[] = [
     label: 'Procurement',
     items: [
       { label: 'PPMP', href: routes.ppmps, icon: 'package' },
+      { label: 'Enacted budget', href: routes.ppmpEnactments, icon: 'wallet',
+        roles: ['budget', 'planning_admin'] },
     ],
   },
   {
