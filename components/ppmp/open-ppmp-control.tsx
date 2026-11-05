@@ -22,10 +22,17 @@ export function OpenPpmpControl({ periodId, kind, fundId, eligibleCount, openCou
   fundId: string | null
   /** Accepted documents of this programme. */
   eligibleCount: number
-  /** Of those, how many already have a plan. */
-  openCount: number
+  /** Of those, how many already have a plan; null when that could not be read. */
+  openCount: number | null
 }) {
   const [pending, startTransition] = useTransition()
+  if (openCount === null) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Could not read which plans are open. Reload to try again.
+      </p>
+    )
+  }
   const waiting = eligibleCount - openCount
   if (waiting <= 0) return null
 

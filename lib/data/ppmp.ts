@@ -39,6 +39,24 @@ export async function listPpmpTotals(
 }
 
 /**
+ * How many of these documents already have a plan, or null when that could not be
+ * read. The Consolidated AIP asks this for one button, and a failed PPMP read must not
+ * take the office's main AIP screen down with it.
+ */
+export async function countOpenedPlans(
+  periodId: string, filter: PpmpTotalsFilter, aipIds: string[],
+): Promise<number | null> {
+  if (aipIds.length === 0) return 0
+  try {
+    const opened = new Set((await listPpmpTotals(periodId, filter)).map((p) => p.aip_id))
+    return aipIds.filter((id) => opened.has(id)).length
+  } catch (error) {
+    console.error('Could not read which plans are open', error)
+    return null
+  }
+}
+
+/**
  * Office subtotals and the city figure of one document, as the view states
  * them. `fundId: null` is the annual programme: the document is the triple
  * (period, kind, fund), and none of the three is ever left open.
@@ -100,9 +118,12 @@ export async function getPpmpVersion(
   id: string, versionNo: number,
 ): Promise<PpmpVersion | null> {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('ppmp_versions').select('*').eq('ppmp_id', id).eq('version_no', versionNo)
     .maybeSingle<PpmpVersion>()
+  // Every issued plan prints through here, so a failed read dropped would tell the
+  // office an issued plan has nothing to export.
+  if (error && error.code !== '22P02') throw new Error(error.message)
   return data
 }
 

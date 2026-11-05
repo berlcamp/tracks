@@ -23,7 +23,7 @@ interface Placement {
 /** The year, office name and code of the document a plan belongs to. */
 async function placement(aipId: string): Promise<Placement | null> {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('aips')
     .select('period:aip_periods(year), department:departments(display_name, code)')
     .eq('id', aipId)
@@ -31,6 +31,8 @@ async function placement(aipId: string): Promise<Placement | null> {
       period: { year: number } | null
       department: { display_name: string; code: string } | null
     }>()
+  // Null means nothing to print, so a failed read may not come back as one.
+  if (error) throw new Error(error.message)
   if (!data?.period || !data.department) return null
   return {
     fiscal_year: data.period.year,

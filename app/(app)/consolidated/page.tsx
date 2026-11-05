@@ -16,7 +16,7 @@ import { FinalizePanel } from '@/components/aip/finalize-panel'
 import { PeriodPicker } from '@/components/aip/period-picker'
 import { PeriodStatusControl } from '@/components/aip/period-status-control'
 import { OpenPpmpControl } from '@/components/ppmp/open-ppmp-control'
-import { listPpmpTotals } from '@/lib/data/ppmp'
+import { countOpenedPlans } from '@/lib/data/ppmp'
 import { PaperTrailButton, type AipActionRow } from '@/components/aip/paper-trail'
 import { createClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
@@ -107,11 +107,11 @@ export default async function ConsolidatedPage({
   // fund separately, so the count is for this (period, kind, fund) alone.
   const accepted = allSubmissions.filter((s) =>
     s.status === 'accepted' && s.kind === kind && s.fund_id === fundId)
-  const planned = new Set(
-    (await listPpmpTotals(period.id, { kind, fundId })).map((p) => p.aip_id))
-  const openedCount = accepted.filter((s) => planned.has(s.aip_id)).length
   const mayOpenPpmp = canOpenPpmp(session.role, session.isSuperAdmin)
     && (period.is_demo || period.status === 'approved' || period.status === 'closed')
+  const openedCount = mayOpenPpmp
+    ? await countOpenedPlans(period.id, { kind, fundId }, accepted.map((s) => s.aip_id))
+    : 0
 
   // Only the funds actually filed against. "40m across 4 statutory funds" when
   // three of them are empty states a spread that does not exist.

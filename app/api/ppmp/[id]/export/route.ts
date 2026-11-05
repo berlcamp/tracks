@@ -21,7 +21,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const asked = request.nextUrl.searchParams.get('version')
   if (asked !== null && !/^[1-9]\d{0,8}$/.test(asked)) return notFound()
 
-  const built = await buildPpmpExportData(id, asked === null ? undefined : Number(asked))
+  // A read that failed is not a plan with nothing to print, and the office should
+  // try again rather than go looking for lines that are there.
+  let built: Awaited<ReturnType<typeof buildPpmpExportData>>
+  try {
+    built = await buildPpmpExportData(id, asked === null ? undefined : Number(asked))
+  } catch (error) {
+    console.error('PPMP export failed', error)
+    return NextResponse.json(
+      { error: 'The plan could not be read just now. Try the export again.' }, { status: 500 })
+  }
   if (!built || built.data.bands.length === 0) return notFound()
 
   const buffer = await buildPpmpWorkbook(built.data).xlsx.writeBuffer()

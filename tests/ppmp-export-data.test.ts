@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildPpmpExportData } from '@/lib/ppmp/export-data'
 import { getPpmpDetail, getPpmpVersion } from '@/lib/data/ppmp'
 
+const db = vi.hoisted(() => ({ aipsError: null as { message: string } | null }))
+
 vi.mock('@/lib/data/ppmp', () => ({ getPpmpDetail: vi.fn(), getPpmpVersion: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -12,7 +14,9 @@ vi.mock('@/lib/supabase/server', () => ({
       const chain = {
         select: () => chain,
         eq: () => chain,
-        maybeSingle: async () => ({ data: row }),
+        maybeSingle: async () => (table === 'aips' && db.aipsError
+          ? { data: null, error: db.aipsError }
+          : { data: row, error: null }),
       }
       return chain
     },
@@ -46,8 +50,21 @@ function detailWith(status: string, stage: string | null, versionNo: number) {
 
 describe('the main Export button', () => {
   beforeEach(() => {
+    db.aipsError = null
     vi.mocked(getPpmpVersion).mockReset()
     vi.mocked(getPpmpVersion).mockResolvedValue({ snapshot } as never)
+  })
+
+  it('reports a failed read of the document, not "nothing to export"', async () => {
+    detailWith('issued', 'final', 2)
+    db.aipsError = { message: 'statement timeout' }
+    await expect(buildPpmpExportData('plan')).rejects.toThrow('statement timeout')
+  })
+
+  it('reports a failed read of the snapshot, not "nothing to export"', async () => {
+    detailWith('issued', 'final', 2)
+    vi.mocked(getPpmpVersion).mockRejectedValue(new Error('statement timeout'))
+    await expect(buildPpmpExportData('plan')).rejects.toThrow('statement timeout')
   })
 
   it('prints an issued plan from its snapshot: same file, same content as the reprint', async () => {
