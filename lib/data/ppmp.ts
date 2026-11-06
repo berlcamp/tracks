@@ -92,23 +92,29 @@ export async function getPpmpDetail(id: string): Promise<PpmpDetail | null> {
 
   const [totals, standing, rows, versions] = await Promise.all([
     supabase.from('v_ppmp_totals').select('*').eq('ppmp_id', id).maybeSingle<PpmpTotals>(),
-    supabase.from('v_ppmp_ppa_standing').select('*').eq('ppmp_id', id)
-      .order('ppa_sort_order'),
-    supabase.from('v_ppmp_rows').select('*').eq('ppmp_id', id).order('line_no'),
+    // sort_order can repeat, so ppa_id settles the order a page boundary depends on.
+    readAllPages<PpmpPpaStanding>((from, to) => supabase
+      .from('v_ppmp_ppa_standing').select('*').eq('ppmp_id', id)
+      .order('ppa_sort_order').order('ppa_id').range(from, to)
+      .returns<PpmpPpaStanding[]>()),
+    readAllPages<PpmpRow>((from, to) => supabase
+      .from('v_ppmp_rows').select('*').eq('ppmp_id', id)
+      .order('line_no').range(from, to)
+      .returns<PpmpRow[]>()),
     supabase.from('ppmp_versions').select('id, version_no, stage, issued_at')
       .eq('ppmp_id', id).order('version_no', { ascending: false }),
   ])
 
   // A plan read without its lines is a screen with nothing to act on, and an export
   // of nothing: neither may pass for a plan that has none.
-  const failed = [totals.error, standing.error, rows.error, versions.error].find(Boolean)
+  const failed = [totals.error, versions.error].find(Boolean)
   if (failed) throw new Error(failed.message)
 
   return {
     plan,
     totals: totals.data,
-    standing: (standing.data ?? []) as PpmpPpaStanding[],
-    rows: (rows.data ?? []) as PpmpRow[],
+    standing,
+    rows,
     versions: (versions.data ?? []) as PpmpDetail['versions'],
   }
 }

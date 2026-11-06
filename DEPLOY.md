@@ -76,18 +76,14 @@ select p.proname, pg_get_userbyid(p.proowner) as owner, r.rolbypassrls
 Skip this and PostgREST returns 404 for every table. The app will look
 comprehensively broken and the logs will not say why.
 
-**Then check Settings → API → Max rows.** PostgREST cuts a response at that number
-and says nothing about it. The local stack sets 2000 (`supabase/config.toml`); the
-shared project's figure has never been checked from this repo, and Supabase's
-default is 1000. The source workbook alone has 1,268 PPA rows.
+**Settings → API → Max rows** no longer limits a programme. PostgREST cuts a response
+at that number and says nothing about it, so every list that can grow long is read a
+page at a time (`readAllPages` in `lib/data/pages.ts`) and comes back whole at any
+setting. Raising it only saves round trips. It is project-wide, so leave it alone for
+TRACKS' sake; the shared project was set to 5000 on 2026-11-06.
 
-- The **Consolidated AIP** (`getConsolidated` in `lib/data/aip.ts`) reads `v_ppa_rows`
-  in one request, so a programme longer than Max rows prints and displays short with
-  no error. **That read is exposed today.** Make sure Max rows is above the largest
-  programme you expect. It is a project-wide setting, so raising it reaches the other
-  apps on the project as well: agree it with them first.
-- The enactments screen's list of PPAs (`listEnactablePpas`) reads in pages and is
-  whole at any setting.
+- A new read of `v_ppa_rows`, `v_monitoring` or another list of rows has to go through
+  `readAllPages` with a total order, or it brings this exposure back.
 
 ## 3. Storage
 

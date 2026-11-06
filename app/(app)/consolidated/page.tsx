@@ -5,7 +5,7 @@ import { requireRole } from '@/lib/auth/session'
 import { StatutoryStanding } from '@/components/aip/statutory-standing'
 import { getFundTotals } from '@/lib/data/statutory'
 import { moneyTotal } from '@/lib/format'
-import { getConsolidated, getPeriods, resolvePeriod } from '@/lib/data/aip'
+import { getConsolidated, getPeriods, listPlanningReviewRows, resolvePeriod } from '@/lib/data/aip'
 import {
   PERIOD_STATUS_LABELS, canFinalizePeriod, canOpenPpmp, canSetPeriodStatus,
 } from '@/lib/auth/permissions'
@@ -82,10 +82,9 @@ export default async function ConsolidatedPage({
   // period because that is what finalize_aip_period() counts. Reading them off
   // the rows on screen would have the panel say "ready" over the annual
   // programme while the RPC refused over a supplemental nobody had read.
-  const [{ data: submissions }, { data: reviewRows }] = await Promise.all([
+  const [{ data: submissions }, reviewRows] = await Promise.all([
     supabase.from('v_aip_totals').select('aip_id, status, kind, fund_id').eq('period_id', period.id),
-    supabase.from('v_ppa_rows').select('planning_status, fund_id')
-      .eq('period_id', period.id).eq('row_kind', 'ppa'),
+    listPlanningReviewRows(period.id),
   ])
   const allSubmissions =
     (submissions ?? []) as { aip_id: string; status: string; kind: string; fund_id: string | null }[]
@@ -99,8 +98,7 @@ export default async function ConsolidatedPage({
   const hasSupplementals = annualSubmissions.some((s) => s.kind === 'supplemental')
   const unfiledStatutory = allSubmissions
     .filter((s) => s.fund_id && (s.status === 'draft' || s.status === 'returned')).length
-  const programme = ((reviewRows ?? []) as
-    { planning_status: string; fund_id: string | null }[]).filter((r) => !r.fund_id)
+  const programme = reviewRows.filter((r) => !r.fund_id)
 
   // The accepted documents of the programme on screen, and how many already
   // have a plan. Encoding opens for the annual programme, a supplemental and a

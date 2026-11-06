@@ -5,6 +5,7 @@
 // re-summed here.
 
 import { createClient } from '@/lib/supabase/server'
+import { readAllPages } from './pages'
 import type {
   Aip, AipPeriod, AipTotals, Department, PeriodTotals, PpaRowView,
   PpaRevision, SectorTotals, StatutoryFund, StatutoryFundTotals,
@@ -49,14 +50,17 @@ export interface AipListRow extends AipTotals {
 export async function listAips(periodId: string): Promise<AipListRow[]> {
   const supabase = await createClient()
 
-  const [{ data: totals }, { data: period }, { data: returns }] = await Promise.all([
+  const [{ data: totals }, { data: period }, returns] = await Promise.all([
     supabase.from('v_aip_totals').select('*').eq('period_id', periodId),
     supabase.from('aip_periods').select('year').eq('id', periodId).maybeSingle<{ year: number }>(),
-    supabase.from('v_ppa_rows').select('aip_id').eq('period_id', periodId).eq('is_returned', true),
+    readAllPages<{ aip_id: string }>((from, to) => supabase
+      .from('v_ppa_rows').select('aip_id').eq('period_id', periodId).eq('is_returned', true)
+      .order('id').range(from, to)
+      .returns<{ aip_id: string }[]>()),
   ])
 
   const openReturns = new Map<string, number>()
-  for (const row of (returns ?? []) as { aip_id: string }[]) {
+  for (const row of returns) {
     openReturns.set(row.aip_id, (openReturns.get(row.aip_id) ?? 0) + 1)
   }
 
@@ -102,12 +106,15 @@ export async function getAipDetail(aipId: string): Promise<AipDetail | null> {
   if (!aip) return null
 
   const [
-    { data: period }, { data: department }, { data: rows },
+    { data: period }, { data: department }, rows,
     { data: totals }, { data: siblings },
   ] = await Promise.all([
     supabase.from('aip_periods').select('*').eq('id', aip.period_id).maybeSingle<AipPeriod>(),
     supabase.from('departments').select('*').eq('id', aip.department_id).maybeSingle<Department>(),
-    supabase.from('v_ppa_rows').select('*').eq('aip_id', aipId),
+    readAllPages<PpaRowView>((from, to) => supabase
+      .from('v_ppa_rows').select('*').eq('aip_id', aipId)
+      .order('id').range(from, to)
+      .returns<PpaRowView[]>()),
     supabase.from('v_aip_totals').select('*').eq('aip_id', aipId).maybeSingle<AipTotals>(),
     supabase.from('v_aip_totals').select('*')
       .eq('period_id', aip.period_id).eq('department_id', aip.department_id),
@@ -123,7 +130,7 @@ export async function getAipDetail(aipId: string): Promise<AipDetail | null> {
     fundLabel: (totals as AipTotals | null)?.fund_label ?? null,
     period,
     department,
-    rows: sortWorksheet((rows ?? []) as PpaRowView[]),
+    rows: sortWorksheet(rows),
     totals: totals ?? null,
     siblings: sortSubmissions(
       ((siblings ?? []) as AipTotals[])
@@ -183,8 +190,6 @@ export async function getConsolidated(
 
   const { kind, fundId } = target
 
-  const rowQuery = supabase.from('v_ppa_rows').select('*')
-    .eq('period_id', periodId).eq('aip_kind', kind)
   const deptQuery = supabase.from('v_aip_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
   const sectorQuery = supabase.from('v_sector_totals').select('*')
@@ -192,9 +197,16 @@ export async function getConsolidated(
   const periodQuery = supabase.from('v_period_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
 
-  const [{ data: rows }, { data: departmentTotals }, { data: sectorTotals }, { data: periodTotals }] =
+  const [rows, { data: departmentTotals }, { data: sectorTotals }, { data: periodTotals }] =
     await Promise.all([
-      fundId ? rowQuery.eq('fund_id', fundId) : rowQuery.is('fund_id', null),
+      // A builder keeps what it is given, so each page starts a new one.
+      readAllPages<PpaRowView>((from, to) => {
+        const query = supabase.from('v_ppa_rows').select('*')
+          .eq('period_id', periodId).eq('aip_kind', kind)
+        return (fundId ? query.eq('fund_id', fundId) : query.is('fund_id', null))
+          .order('id').range(from, to)
+          .returns<PpaRowView[]>()
+      }),
       fundId ? deptQuery.eq('fund_id', fundId) : deptQuery.is('fund_id', null),
       fundId ? sectorQuery.eq('fund_id', fundId) : sectorQuery.is('fund_id', null),
       (fundId ? periodQuery.eq('fund_id', fundId) : periodQuery.is('fund_id', null))
@@ -203,11 +215,28 @@ export async function getConsolidated(
 
   return {
     period,
-    rows: sortWorksheet((rows ?? []) as PpaRowView[]),
+    rows: sortWorksheet(rows),
     departmentTotals: (departmentTotals ?? []) as AipTotals[],
     sectorTotals: (sectorTotals ?? []) as SectorTotals[],
     periodTotals: periodTotals ?? null,
   }
+}
+
+/**
+ * Every PPA of a period with its City Planning status, across every document, which
+ * is what the finalise panel counts. A list cut short here would read as fewer rows
+ * outstanding than there are.
+ */
+export async function listPlanningReviewRows(
+  periodId: string,
+): Promise<{ planning_status: string; fund_id: string | null }[]> {
+  const supabase = await createClient()
+  type Row = { planning_status: string; fund_id: string | null }
+  return readAllPages<Row>((from, to) => supabase
+    .from('v_ppa_rows').select('planning_status, fund_id')
+    .eq('period_id', periodId).eq('row_kind', 'ppa')
+    .order('id').range(from, to)
+    .returns<Row[]>())
 }
 
 /**

@@ -2,6 +2,7 @@
 // physical progress. Totals come from tracks.v_ppa_financials, never re-summed.
 
 import { createClient } from '@/lib/supabase/server'
+import { readAllPages } from './pages'
 import type { AipPeriod } from '@/types/tracks'
 
 export interface PpaFinancials {
@@ -64,11 +65,16 @@ export async function getMonitoring(
   document?: { fundId: string | null },
 ): Promise<MonitoringRow[]> {
   const supabase = await createClient()
-  const query = supabase.from('v_monitoring').select('*').eq('period_id', periodId)
-  const { data } = await (document
-    ? (document.fundId ? query.eq('fund_id', document.fundId) : query.is('fund_id', null))
-    : query)
-  return sortMonitoring((data ?? []) as MonitoringRow[])
+  // A builder keeps what it is given, so each page starts a new one.
+  const rows = await readAllPages<MonitoringRow>((from, to) => {
+    const query = supabase.from('v_monitoring').select('*').eq('period_id', periodId)
+    return (document
+      ? (document.fundId ? query.eq('fund_id', document.fundId) : query.is('fund_id', null))
+      : query)
+      .order('ppa_id').range(from, to)
+      .returns<MonitoringRow[]>()
+  })
+  return sortMonitoring(rows)
 }
 
 export function sortMonitoring(rows: MonitoringRow[]): MonitoringRow[] {

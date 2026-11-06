@@ -828,6 +828,14 @@ type scale match.
   placement, not permission: the officer records the same OBR from the
   workspace and RLS would allow either. Physical progress is not money and is
   still reported from the monitoring side, by the office doing the work.
+- **A list of rows is read a page at a time.** PostgREST cuts a response at the
+  project's Max rows and says nothing, and the project is shared, so TRACKS does not
+  depend on that setting: `readAllPages` (`lib/data/pages.ts`) serves `v_ppa_rows`,
+  `v_monitoring` and the plan's lines. It stops on an empty page, because a short one
+  proves nothing when Max rows is below the page size, and every query carries a total
+  order, or a row could move between pages. So every such read takes one request more
+  than it has pages. A failed page throws, because the worst case is the printed AIP:
+  its totals come from the views, so rows could go missing under a correct grand total.
 - Every `<Label>` binds to its control with `htmlFor`. A label that is only text
   above a box announces nothing to a screen reader and does not focus on click.
 
@@ -836,7 +844,7 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 297 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
+npm test             # 308 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
 npm run test:db      # 718 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database

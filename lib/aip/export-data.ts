@@ -3,6 +3,7 @@
 // it is allowed to read, and nothing is filtered in application code.
 
 import { createClient } from '@/lib/supabase/server'
+import { readAllPages } from '@/lib/data/pages'
 import { assembleExportData } from './assemble'
 import { toAmountSet, toDepartmentTotal, toPpaRowSource, toSectorTotal, type VPpaRow } from './query'
 import type { AipExportData } from './types'
@@ -57,8 +58,6 @@ export async function buildConsolidatedExportData(
     : null
   if (fundId && !fund) return null
 
-  const rowQuery = supabase.from('v_ppa_rows').select('*')
-    .eq('period_id', periodId).eq('aip_kind', kind)
   const deptQuery = supabase.from('v_aip_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
   const sectorQuery = supabase.from('v_sector_totals').select('*')
@@ -66,9 +65,17 @@ export async function buildConsolidatedExportData(
   const periodQuery = supabase.from('v_period_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
 
-  const [{ data: rows }, { data: departmentTotals }, { data: sectorTotals }, { data: periodTotals }] =
+  const [rows, { data: departmentTotals }, { data: sectorTotals }, { data: periodTotals }] =
     await Promise.all([
-      fundId ? rowQuery.eq('fund_id', fundId) : rowQuery.is('fund_id', null),
+      // A workbook missing rows under a correct grand total is the worst thing this
+      // could print. A builder keeps what it is given, so each page starts a new one.
+      readAllPages<VPpaRow>((from, to) => {
+        const query = supabase.from('v_ppa_rows').select('*')
+          .eq('period_id', periodId).eq('aip_kind', kind)
+        return (fundId ? query.eq('fund_id', fundId) : query.is('fund_id', null))
+          .order('id').range(from, to)
+          .returns<VPpaRow[]>()
+      }),
       fundId ? deptQuery.eq('fund_id', fundId) : deptQuery.is('fund_id', null),
       fundId ? sectorQuery.eq('fund_id', fundId) : sectorQuery.is('fund_id', null),
       (fundId ? periodQuery.eq('fund_id', fundId) : periodQuery.is('fund_id', null))
@@ -86,7 +93,7 @@ export async function buildConsolidatedExportData(
     fund: fund
       ? { sheetName: fund.sheet_name, title: fund.name.toUpperCase() }
       : null,
-    rows: sortForExport((rows ?? []) as VPpaRow[]).map((row) =>
+    rows: sortForExport(rows).map((row) =>
       toPpaRowSource(row, {
         summaryLabel: ref.summaryLabels.get(row.sector_id) ?? row.sector_heading,
         codeNumber: ref.codeNumbers.get(row.department_id) ?? null,
@@ -125,8 +132,11 @@ export async function buildDepartmentExportData(
 
   const ref = await reference(supabase)
 
-  const [{ data: rows }, { data: departmentTotals }, { data: department }] = await Promise.all([
-    supabase.from('v_ppa_rows').select('*').eq('aip_id', aipId),
+  const [rows, { data: departmentTotals }, { data: department }] = await Promise.all([
+    readAllPages<VPpaRow>((from, to) => supabase
+      .from('v_ppa_rows').select('*').eq('aip_id', aipId)
+      .order('id').range(from, to)
+      .returns<VPpaRow[]>()),
     supabase.from('v_aip_totals').select('*').eq('aip_id', aipId),
     supabase.from('departments').select('code').eq('id', aip.department_id)
       .maybeSingle<{ code: string }>(),
@@ -146,7 +156,7 @@ export async function buildDepartmentExportData(
       ? { sheetName: aip.fund.sheet_name, title: aip.fund.name.toUpperCase() }
       : null,
     supplementalNo: aip.supplemental_no,
-    rows: sortForExport((rows ?? []) as VPpaRow[]).map((row) =>
+    rows: sortForExport(rows).map((row) =>
       toPpaRowSource(row, {
         summaryLabel: ref.summaryLabels.get(row.sector_id) ?? row.sector_heading,
         codeNumber: ref.codeNumbers.get(row.department_id) ?? null,
