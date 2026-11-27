@@ -467,37 +467,33 @@ Mayor, the LDC and the City Council. It reads and never writes.
   formatter passed to a chart is a function, and a function cannot cross the
   server/client boundary. Without it the interactive deck worked and
   `?print=all` — reached straight from a server component — returned a 500.
-- **The same reports are on the dashboard, scoped.** `/planning/reports` is
-  the city's programme and is closed to a department account. The dashboard
-  offers those reports to every provisioned reader — one dropdown instead of a
-  contents rail, no presentation mode and no printing — and a department
-  account reads them over **its own office and nothing else**.
-  - The scope is applied in `loadDeckRequest({ scope })`, on the server, before
-    the RPC is called. It is not RLS and must not be mistaken for it:
-    `ppas_read` is `is_provisioned()`, so the database hands every provisioned
-    account every office's rows — as the consolidated view and the execution
-    ledger require. `?office=` is ignored outright while a scope is set.
-  - **A scope is not a drill-down, and is not captioned as one.**
-    `presentation_deck()` sets `filtered` the moment `p_department_id` is
-    passed, which is right for a planning officer narrowing the city's
-    programme and wrong for the only programme an office has. `isDrilledDown()`
-    corrects the flag and `ScopeNote` states whose figures these are, on every
-    slide — a head comparing this grand total against the consolidated AIP has
-    to be able to see there that the two are different documents.
-  - **Ten of the twelve reports narrow; two do not.** `resources` and `trend`
-    are built from `aip_periods`, `v_period_totals` and
-    `v_statutory_fund_totals` and never see the department filter. That is
-    right for what they are — the NTA and the statutory bases belong to no
-    office and the multi-year series is the whole programme's — so
-    `slidesFor(scope)` withholds them inside one rather than showing city
-    figures under an office's heading. The panel says how many reports there
-    are and why. The Decision Summary's Funding column carries three of the
-    same city figures and withholds those three under a scope, keeping the one
-    fact — PPAs with no funding source — that is counted over the rows on
-    screen.
-  - The report is client state, not `?slide=`: the whole deck arrives in one
-    payload, so changing report costs no round trip. The presenter's deck keeps
-    the URL parameter, because a link to slide nine has to be sendable.
+- **The dashboard is its own screen, not the deck in a panel.** It used to
+  embed the twelve slides behind a dropdown; it now has its own layout for a
+  desk rather than a projector (`app/(app)/dashboard/page.tsx`,
+  `components/dashboard/`): four headline tiles, the execution curve, the
+  programme-to-payment cascade, the review pipeline, the expense-class split,
+  a "needs attention" list, sector and office rankings, the largest PPAs and
+  the submissions table. Its charts are sized in pixels and are not the
+  deck's; the deck is linked from the foot of the page.
+  - **The figures are still the deck's.** One `presentation_deck()` call,
+    annual programme, `fund_id` null — so the dashboard, the deck and the
+    workbook cannot disagree, and nothing in the page adds up a peso. Rates
+    are the ones the RPC states (`allotment_rate` is over the programme;
+    `obligation_rate` and `disbursement_rate` are over the allotment).
+  - **A department account reads its own office and nothing else.** The
+    department id is passed to the RPC on the server. It is not RLS:
+    `ppas_read` is `is_provisioned()`. The header says whose figures these
+    are, and the city-only panels (sector and office rankings, statutory
+    ceilings, offices not started, the submissions table) are not rendered
+    inside one. A department user with no office gets no figures at all.
+  - **Its multi-series colours are `--viz-cat-1…4`**, the dataviz reference
+    palette validated against this app's surfaces (`globals.css` says how).
+    The older `--chart-1…5` ramp fails adjacent-pair CVD checks and is not
+    used here. Every multi-colour chart prints its figures in text beside it,
+    and the execution curve has a table view.
+  - The deck's scope machinery (`loadDeckRequest({ scope })`, `slidesFor`,
+    `isDrilledDown`, `ScopeNote`) no longer has a caller on screen; it is kept
+    and tested for when an office-scoped deck is wanted again.
 - **Presentation mode is a ROUTE, not an overlay.** `/planning/reports/present`
   lives in its own `(present)` route group with no shell. An overlay was tried
   first and only ever *covers* the sidebar: the rail keeps its place in the tab

@@ -670,14 +670,31 @@ export function ManualContent() {
         intro="Reading the programme at a glance, and presenting it to the Mayor, the LDC and the Council." />
 
       <ManualSection id="dashboard" title="The dashboard">
-        <P>The first screen after signing in. It summarises the year — your office&apos;s documents
-          for a department account, the consolidation for City Planning — with links into each.</P>
-        <P>
-          The same twelve reports as the AIP Presentation are on the dashboard, chosen from a
-          dropdown. For a department account they cover <strong>your own office only</strong>, and
-          each says so. Two reports — recorded resources and multi-year trends — are city-wide
-          figures and are not shown to a department.
-        </P>
+        <P>The first screen after signing in: where the year stands, at a glance. It opens on the
+          current programme year (or the demo year while demo mode is on), and its figures are the
+          same ones the Consolidated AIP and the printed workbook show.</P>
+        <RefTable
+          caption="Dashboard panels"
+          head={['Panel', 'What it shows']}
+          rows={[
+            ['Quick actions', 'Buttons to the screens your role uses most — e.g. Open our AIP, Review submissions, Budget & Obligations.'],
+            ['Headline tiles', 'Programmed (compact, with the exact peso figure beneath), offices submitted or your AIP’s status, Obligated and Disbursed with their rate against the allotment.'],
+            ['Execution this year', 'A line chart of cumulative obligation and disbursement, January to December. The gap between the lines is money committed but not yet paid. Hover a month for its figures, or open “Show the figures as a table”.'],
+            ['From programme to payment', 'Programmed → Allotted → Obligated → Disbursed as bars against the programme, with each rate, and the weighted physical progress.'],
+            ['Review pipeline', 'How many PPAs stand at each review stage. Amber bars are rows sent back for revision.'],
+            ['By expense class', 'How the total splits into PS, MOOE, FE and CO, and how much is new or continuing.'],
+            ['Needs attention', 'Counts of what is waiting on somebody — returned items, offices not started, PPAs with no funding source, accepted PPAs with no allotment, missing progress reports, funds over their ceiling. Each links to where it is fixed.'],
+            ['Investment by sector / Largest offices', 'Rankings of the annual programme. City-wide roles only.'],
+            ['Largest PPAs', 'The biggest commitments, with their stage and obligation rate. Click one to open its ledger.'],
+            ['Submissions by office / Your documents', 'Every office’s annual AIP status (city-wide roles), or your own office’s documents (department accounts).'],
+          ]}
+        />
+        <Callout kind="note" title="Department accounts see their own office only">
+          <p>Every figure on a department account&apos;s dashboard is that office&apos;s own programme, and
+            the page says so under the title. The city-wide panels are not shown.</p>
+        </Callout>
+        <P>The dashboard is not the AIP Presentation. To present the programme, use the link at the
+          foot of the dashboard, or <Ui>AIP Presentation</Ui> in the sidebar.</P>
       </ManualSection>
 
       <ManualSection id="deck" title="The AIP Presentation" audience={[CPSO, ADMIN, BUDGET, ACCT, BAC, 'Viewer']}>
@@ -1090,8 +1107,8 @@ export function ManualContent() {
               then delete the row. A PPA with an enacted limit on record cannot be deleted at all.</p>
           </Faq>
           <Faq q="The dashboard’s total is different from the Consolidated AIP’s.">
-            <p>On a department account the dashboard reports cover your office only; the
-              Consolidated AIP is the whole city. Each report says whose figures it shows.</p>
+            <p>On a department account the dashboard covers your office only; the Consolidated AIP is
+              the whole city. The line under the dashboard&apos;s title says whose figures it shows.</p>
           </Faq>
           <Faq q="Why does Monitoring show a dash instead of 0%?">
             <p>A dash means there is nothing to measure against — no allotment, or no progress

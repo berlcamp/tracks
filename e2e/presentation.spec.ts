@@ -103,9 +103,8 @@ test.describe('the AIP presentation', () => {
 
   test('a viewer may present it and a department user may not', async ({ page }) => {
     // The same readership as the Consolidated AIP. An office has no call to
-    // present the CITY's programme — it reads these same twelve reports over
-    // its own office on the dashboard, which is what dashboard-reports.spec.ts
-    // covers.
+    // present the CITY's programme — it reads its own office's figures on the
+    // dashboard, which is what dashboard.spec.ts covers.
     await signIn(page, VIEWER_EMAIL)
     await page.goto('/planning/reports')
     await expect(page.getByRole('heading', { name: 'Executive Summary' })).toBeVisible()

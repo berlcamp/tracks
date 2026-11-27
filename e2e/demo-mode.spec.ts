@@ -85,7 +85,7 @@ test.describe('demo mode', () => {
     await expect(page.getByRole('main').getByText('DEMO', { exact: true }).first())
       .toBeVisible()
 
-    // Everything on the page is the same year, the reports panel included —
+    // Everything on the page is the same year —
     // read off the heading rather than hard-coded, since which year is free
     // depends on the installation.
     const heading = await page.getByRole('heading', { level: 1 }).innerText()
@@ -99,12 +99,15 @@ test.describe('demo mode', () => {
     // is whether the dashboard carries its period across. Scoped to main —
     // the sidebar has a "Consolidated AIP" link too, and that one deliberately
     // does not carry the period.
-    await expect(
-      page.getByRole('main').getByRole('link', { name: 'Consolidated AIP' }),
-    ).toHaveAttribute('href', /period=/)
-    await expect(
-      page.getByRole('main').getByRole('link', { name: 'Review submissions' }),
-    ).toHaveAttribute('href', /period=/)
+    // The dashboard offers each of these more than once (the quick actions
+    // and the panel that the link belongs to), so every one is checked.
+    for (const name of ['Consolidated AIP', 'Review submissions']) {
+      const links = page.getByRole('main').getByRole('link', { name, exact: true })
+      await expect(links.first()).toBeVisible()
+      for (const link of await links.all()) {
+        await expect(link).toHaveAttribute('href', /period=/)
+      }
+    }
   })
 
   test('the demo year carries a worked programme, not empty documents',

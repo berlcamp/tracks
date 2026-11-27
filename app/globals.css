@@ -206,6 +206,28 @@
    entirely. If a genuinely categorical chart is ever added, take slots in the
    documented order (--chart-1 … --chart-5) and re-run the validator.
 --------------------------------------------------------------------------- */
+/* The dashboard's categorical slots, for the two charts that plot more than
+   one series (obligated against disbursed; the four expense classes). Taken
+   from the dataviz reference palette in its documented order and validated
+   with its script, adjacent pairs, against this app's own surfaces:
+     light #ffffff — CVD ΔE 11.8, normal 23.8; slots 2–4 under 3:1 contrast,
+                     so every such chart prints its figures in text beside it
+     dark  #141a22 — CVD ΔE 11.1, normal 21.1; all ≥ 3:1
+   Slot order is fixed. Never cycle past four: fold into "Other" instead. */
+:root {
+  --viz-cat-1: #257de0;
+  --viz-cat-2: #f47230;
+  --viz-cat-3: #00b894;
+  --viz-cat-4: #f2a600;
+}
+
+.dark {
+  --viz-cat-1: #338ced;
+  --viz-cat-2: #e76624;
+  --viz-cat-3: #00a888;
+  --viz-cat-4: #d28e05;
+}
+
 :root {
   --viz-series-1: #2a78d6;
   --viz-grid: oklch(0.9 0.008 258);
