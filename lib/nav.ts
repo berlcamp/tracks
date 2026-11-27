@@ -5,7 +5,7 @@ export interface NavItem {
   label: string
   href: string
   icon: 'layout-dashboard' | 'table' | 'layers' | 'wallet' | 'activity'
-    | 'presentation' | 'package' | 'settings'
+    | 'presentation' | 'package' | 'settings' | 'help'
   /** Roles that see this item. Empty means everyone provisioned. */
   roles?: UserRole[]
 }
@@ -73,6 +73,14 @@ export const NAV: NavSection[] = [
     items: [
       { label: 'Settings', href: routes.settings, icon: 'settings',
         roles: ['planning_admin'] },
+    ],
+  },
+  {
+    // Last, and the same place on every screen, so somebody stuck knows where
+    // to look without hunting for it.
+    label: 'Help',
+    items: [
+      { label: 'User manual', href: routes.help, icon: 'help' },
     ],
   },
 ]

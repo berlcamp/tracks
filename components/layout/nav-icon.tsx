@@ -1,5 +1,5 @@
 import {
-  Activity, Layers, LayoutDashboard, MonitorPlay, Package, Settings, Table, Wallet,
+  Activity, BookOpen, Layers, LayoutDashboard, MonitorPlay, Package, Settings, Table, Wallet,
 } from 'lucide-react'
 import type { NavItem } from '@/lib/nav'
 
@@ -12,6 +12,7 @@ const ICONS = {
   presentation: MonitorPlay,
   package: Package,
   settings: Settings,
+  help: BookOpen,
 } as const
 
 export function NavIcon({ name, className }: { name: NavItem['icon']; className?: string }) {

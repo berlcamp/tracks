@@ -92,6 +92,8 @@ export const routes = {
   },
   ppmpEnactments: '/ppmp/enactments',
   ppmpEnactmentsFor: (periodId: string) => `/ppmp/enactments?period=${periodId}` as const,
+  /** The user manual. Open to every provisioned role. */
+  help: '/help',
   settings: '/settings',
   settingsSectors: '/settings/sectors',
   settingsDepartments: '/settings/departments',
