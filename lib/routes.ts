@@ -8,6 +8,12 @@ export const routes = {
   aipsFor: (periodId: string) => `/aip?period=${periodId}` as const,
   aip: (id: string) => `/aip/${id}` as const,
   aipExport: (id: string) => `/api/aip/${id}/export` as const,
+  /**
+   * The printable Project Profiles of a document's Development PPAs, one to a
+   * page; `ppaId` narrows it to one. Outside the app shell, for the printer.
+   */
+  aipProfiles: (aipId: string, ppaId?: string) =>
+    ppaId ? `/aip/${aipId}/profiles?ppa=${ppaId}` : `/aip/${aipId}/profiles`,
   consolidated: '/consolidated',
   /**
    * `fundId` selects a statutory programme instead of the annual one. It is a

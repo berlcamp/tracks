@@ -161,3 +161,20 @@ describe('snapshotDescription', () => {
     expect(snapshotDescription(revision({ action: 'create', new_values: {} }))).toBeNull()
   })
 })
+
+describe('the Project Profile on the trail', () => {
+  it('names the category in the office\'s words', () => {
+    expect(formatValue('category', 'development')).toBe('Development PPA')
+  })
+
+  it('reads a component as its name and its three years', () => {
+    expect(formatValue('profile_components', {
+      component: 'Drainage', amount_year1: 1000000, amount_year2: 0,
+      amount_year3: 500000, amount_total: 1500000,
+    })).toBe('Drainage: 1,000,000.00 / 0.00 / 500,000.00 (total 1,500,000.00)')
+  })
+
+  it('an added component reads from a dash', () => {
+    expect(formatValue('profile_components', null)).toBe('—')
+  })
+})

@@ -5,6 +5,7 @@
 // that has to agree with the exported workbook — and the only way to be sure of
 // that is to test it.
 
+import { matchesCategory, type CategoryFilter } from './profile'
 import type { PpaRowView } from '@/types/tracks'
 
 export interface AmountTotals {
@@ -138,35 +139,52 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
 }
 
 /**
- * Free-text filter across the columns an officer actually searches.
+ * Free-text filter across the columns an officer actually searches, and
+ * optionally by category.
  *
  * A heading is kept only if a row still stands under it, or if it matches the
- * search itself. Left in unconditionally, filtering would strand captions over
- * nothing — "Support to Tech4ed" followed immediately by the next caption. The
- * exporter applies the same rule, or screen and workbook disagree.
+ * search itself (and no category is being asked for — a heading has none).
+ * Left in unconditionally, filtering would strand captions over nothing —
+ * "Support to Tech4ed" followed immediately by the next caption. The exporter
+ * applies the same rule, or screen and workbook disagree.
  */
-export function filterRows(rows: PpaRowView[], query: string): PpaRowView[] {
+export function filterRows(
+  rows: PpaRowView[],
+  query: string,
+  category: CategoryFilter = 'all',
+): PpaRowView[] {
   const needle = query.trim().toLowerCase()
-  if (!needle) return rows
+  if (!needle && category === 'all') return rows
 
-  const matches = (row: PpaRowView) =>
-    [
+  const textMatches = (row: PpaRowView) =>
+    !needle || [
       row.ref_code, row.description, row.implementing_office,
       row.expected_output, row.funding_source,
     ]
       .filter(Boolean)
       .some((field) => String(field).toLowerCase().includes(needle))
 
-  const kept = rows.filter(matches)
+  const keepsRow = (row: PpaRowView) => textMatches(row) && matchesCategory(row, category)
+  const headingMatches = (row: PpaRowView) =>
+    needle !== '' && category === 'all' && textMatches(row)
 
-  return kept.filter((row, index) => {
-    if (row.row_kind !== 'header') return true
-    if (matches(row)) return true
-    for (let i = index + 1; i < kept.length; i++) {
-      const next = kept[i]
+  return rows.filter((row, index) => {
+    if (row.row_kind !== 'header') return keepsRow(row)
+    if (headingMatches(row)) return true
+    // A heading stands over the rows that follow it, up to the next heading
+    // that comes after one of them. Consecutive headings are how the source's
+    // nesting reads ("SUPPORT TO NATIONAL AGENCIES", then "Department of
+    // Interior…"), so an outer caption looks past the inner ones beneath it.
+    let seenRow = false
+    for (let i = index + 1; i < rows.length; i++) {
+      const next = rows[i]
       if (!next || next.department_id !== row.department_id) return false
-      if (next.row_kind === 'header') return false
-      return true
+      if (next.row_kind === 'header') {
+        if (seenRow) return false
+        continue
+      }
+      seenRow = true
+      if (keepsRow(next)) return true
     }
     return false
   })

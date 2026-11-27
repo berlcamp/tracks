@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Download, Send, CheckCircle2, RotateCcw, Undo2 } from 'lucide-react'
+import { Download, FileText, Send, CheckCircle2, RotateCcw, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { ReopenDialog } from './reopen-dialog'
 import { ReviewDialog } from './review-dialog'
 import { SubmissionSwitcher } from './submission-switcher'
 import { PpaDialog } from './ppa-dialog'
+import { ProfileDialog } from './profile-dialog'
 import { RowHistoryDialog } from './row-history'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -57,6 +58,8 @@ export function AipWorkspace({
   const [reopenOpen, setReopenOpen] = useState(false)
   const [history, setHistory] = useState<PpaRowView | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [profile, setProfile] = useState<{ id: string; canEdit: boolean } | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [pending, startTransition] = useTransition()
 
   const openReturns = rows.filter((row) => row.is_returned).length
@@ -68,6 +71,13 @@ export function AipWorkspace({
   const maySubmit = canSubmit(ctx, openReturns, unread)
   const mayAccept = canAccept(ctx, openReturns, unread)
   const mayReopen = canReopen(ctx)
+  const developmentRows = programmeRows.filter((row) => row.category === 'development')
+  const incompleteProfiles = developmentRows.filter((row) => row.profile_gaps.length > 0)
+
+  const openProfile = (row: PpaRowView) => {
+    setProfile({ id: row.id, canEdit: canEditPpa(ctx, lockOf(row)) })
+    setProfileOpen(true)
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -98,6 +108,14 @@ export function AipWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {developmentRows.length > 0 ? (
+            <Button variant="outline" asChild>
+              <a href={routes.aipProfiles(aip.id)} target="_blank" rel="noreferrer">
+                <FileText className="size-4" /> Print project profiles
+              </a>
+            </Button>
+          ) : null}
+
           <Button variant="outline" asChild>
             <a href={routes.aipExport(aip.id)}>
               <Download className="size-4" /> Export to Excel
@@ -164,6 +182,21 @@ export function AipWorkspace({
         </div>
       ) : null}
 
+      {incompleteProfiles.length > 0 && (mayAdd || mayReview || ctx.role === 'dept_head') ? (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <p className="font-medium">
+            {incompleteProfiles.length} Development PPA
+            {incompleteProfiles.length === 1 ? ' has an' : 's have'} incomplete Project
+            Profile{incompleteProfiles.length === 1 ? '' : 's'}:{' '}
+            item no. {incompleteProfiles.map((row) => row.item_no).join(', ')}.
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            A Development PPA cannot be approved, and this AIP cannot be submitted, until
+            its profile is complete. Open it from the row&apos;s menu.
+          </p>
+        </div>
+      ) : null}
+
       <SubmissionSwitcher submissions={siblings} currentAipId={aip.id} />
 
       {aip.status === 'returned' && openReturns > 0 ? (
@@ -219,6 +252,14 @@ export function AipWorkspace({
           setReviewing(row); setDecision(next); setReviewOpen(true)
         }}
         onHistory={(row) => { setHistory(row); setHistoryOpen(true) }}
+        onProfile={openProfile}
+      />
+
+      <ProfileDialog
+        ppaId={profile?.id ?? null}
+        canEdit={profile?.canEdit ?? false}
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
       />
 
       <PpaDialog
@@ -229,6 +270,11 @@ export function AipWorkspace({
         fundLabel={fundLabel ?? null}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        onDevelopmentSaved={(id) => {
+          // Whoever just saved the row may edit it; if the lock says otherwise
+          // the save of the profile is refused with the reason.
+          setProfile({ id, canEdit: true }); setProfileOpen(true)
+        }}
       />
       <RowHistoryDialog row={history} open={historyOpen} onOpenChange={setHistoryOpen} />
 

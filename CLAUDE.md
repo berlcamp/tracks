@@ -288,6 +288,61 @@ returns true for `is_planning()` at every AIP status, up to and including
   one edit that mattered. Like the review and "Encoded by" columns, the trail is
   on screen only and is never printed.
 
+## PPA category and the Project Profile
+
+Asked for by the City Planning Office: every PPA is **Personal Services, MOOE or
+a Development PPA**, and a Development PPA carries a **Project Profile** (their
+one-slide form), which replaces the WFP or PPMP an office would otherwise
+attach. `0033`.
+
+- **The category is not the expense classes.** A Development PPA can carry MOOE
+  and CO alike; `ppas.category` says what kind of PPA it is, columns (8)–(11)
+  say how its money splits. It is **screen-only**, like the review column: the
+  AIP form has no column for it and `lib/aip/workbook.ts` is untouched. The
+  grid filters by it; the filter marks subtotals "(filtered rows only)".
+- **Required by the form, not by the database.** 1,268 rows predate it, and
+  refusing to approve them would have stopped every office the day `0033` was
+  applied. Zod requires a category on every PPA row it saves, so a legacy row
+  gets one the first time anybody edits it; the grid says "not set" until then.
+  A heading has neither a category nor a profile (`ppas_header_has_no_profile`).
+- **The profile's text is columns on `ppas`**, so it inherits the row's lock
+  (`can_edit_ppa`), the approval freeze and authorship, and every change goes
+  to `ppa_revisions` through the row's own trigger. The Project Title is column
+  (2), not stored twice; the City comes from `lgu_settings`, so only Purok and
+  Barangay are stored. **The component table is its own table**
+  (`ppa_profile_components`), because it is money and money is
+  `numeric(16,2)`, never jsonb. Its policies are `can_edit_ppa(ppa_id)`, and its
+  trigger writes each change to the PPA's trail as `profile_components`.
+- **Year 1 is the AIP's year.** The CY2027 profile reads 2027 / 2028 / 2029;
+  the years are the period's and are never stored on a component.
+- **"Complete" is defined once**, in `tracks.ppa_profile_gaps()`, returning the
+  form's own field names. It arrives on every row as `v_ppa_rows.profile_gaps`;
+  `lib/aip/profile.ts` only reads it. Purok is optional, and so is a priced
+  second component: one component with money in it is enough.
+- **The gate is two triggers, not a rewrite of the workflow.**
+  `ppa_reviews_require_profile` refuses an *approval* of an incomplete
+  Development PPA at either stage, so every route to "approved" passes it and
+  `review_ppa` was not touched. Returning one needs no profile. `aips_require_profiles`
+  refuses the move to `submitted` or `accepted`, naming the item numbers,
+  which catches a profile City Planning emptied after it was approved —
+  through `submit_aip`, `accept_aip` and `finalize_aip_period` alike.
+- **A profile may be SAVED half done**, through `tracks.save_ppa_profile`
+  (SECURITY INVOKER, one transaction). An office fills it over several
+  sittings; completeness gates approval, not saving. A component sent back
+  with its id is updated in place, so the trail records an edit and not a
+  delete and an insert.
+- **The first-year figure is stated beside the AIP amount, never held to it**,
+  like a statutory ceiling.
+- **It prints from `/aip/<id>/profiles`** (one landscape page per Development
+  PPA, `?ppa=` for one), in the `(present)` group so the printer gets the form
+  and no shell. Every figure on it is the database's: a component's total is
+  generated and the Total row is `v_ppa_profile_totals`. An incomplete profile
+  prints with an INCOMPLETE note.
+- **Not done yet:** the profile's Barangay is a recorded location, which is
+  what the deck's derived barangay slide says it lacks, but
+  `barangay_mentions()` has not been switched to read it. The demo year has no
+  categories either.
+
 ## The submission lock
 The rule the whole department workflow turns on, and the one most likely to be
 broken by a later change:
@@ -844,11 +899,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 308 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP
-npm run test:db      # 718 SQL tests against a throwaway Postgres.app database
+npm test             # 325 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 747 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 87 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 88 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

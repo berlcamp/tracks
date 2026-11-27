@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signIn, openFirstAip } from '../e2e/helpers'
+import { chooseCategory, signIn, openFirstAip } from '../e2e/helpers'
 
 test('two encoders, each owning their own rows', async ({ page }) => {
   // Elena writes a row.
@@ -10,6 +10,7 @@ test('two encoders, each owning their own rows', async ({ page }) => {
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel(/Program \/ Project \/ Activity Description/).fill('Elena row')
   await dialog.getByLabel(/^MOOE/).fill('1000')
+  await chooseCategory(page, 'MOOE')
   await dialog.getByRole('button', { name: 'Add item' }).click()
   await expect(dialog).toBeHidden({ timeout: 30_000 })
 

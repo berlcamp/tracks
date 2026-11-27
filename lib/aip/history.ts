@@ -11,7 +11,8 @@
 
 import { moneyTotal, schedule } from '@/lib/format'
 import { ROLE_LABELS } from '@/lib/auth/permissions'
-import type { PpaRevision } from '@/types/tracks'
+import { CATEGORY_LABELS } from './profile'
+import type { PpaCategory, PpaRevision } from '@/types/tracks'
 
 /**
  * The AIP form's own column names, so the trail reads in the vocabulary of the
@@ -34,6 +35,16 @@ export const FIELD_LABELS: Record<string, string> = {
   cca_amount: 'Climate Change Adaptation (13)',
   ccm_amount: 'Climate Change Mitigation (14)',
   cc_typology_code: 'CC Typology Code (15)',
+  category: 'Category',
+  profile_alignment: 'Profile: Alignment to SDG, LGC and Smart City Roadmap',
+  profile_outcomes: 'Profile: Outcomes',
+  profile_beneficiaries: 'Profile: Target Beneficiaries',
+  profile_objectives: 'Profile: Project Objectives',
+  profile_purok: 'Profile: Purok',
+  profile_barangay: 'Profile: Barangay',
+  profile_components: 'Profile: a component and its investment requirement',
+  profile_justification: 'Profile: Justifications',
+  profile_readiness: 'Profile: Proof of Implementation Readiness',
   row_kind: 'Kind of row',
   sort_order: 'Position in the document',
   department_id: 'Office',
@@ -72,6 +83,14 @@ export function formatValue(field: string, value: unknown): string {
   if (OPAQUE_FIELDS.has(field)) return 'set'
   if (MONEY_FIELDS.has(field)) return moneyTotal(value as number | string)
   if (DATE_FIELDS.has(field)) return schedule(String(value))
+  if (field === 'category') return CATEGORY_LABELS[value as PpaCategory] ?? String(value)
+  if (field === 'profile_components' && typeof value === 'object') {
+    // Written by ppa_profile_components_record_revision: one component, whole.
+    const c = value as Record<string, unknown>
+    return `${String(c.component ?? '')}: ${moneyTotal(c.amount_year1 as number)} / `
+      + `${moneyTotal(c.amount_year2 as number)} / ${moneyTotal(c.amount_year3 as number)}`
+      + ` (total ${moneyTotal(c.amount_total as number)})`
+  }
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   return String(value)
 }

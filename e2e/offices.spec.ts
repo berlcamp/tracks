@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, openFirstAip, signIn } from './helpers'
+import { DEPARTMENT_EMAIL, openFirstAip, signIn, chooseCategory } from './helpers'
 
 /**
  * One person, two offices: an encoder in the CMO and the head of the CHO.
@@ -66,6 +66,7 @@ test.describe('a person with two offices', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(/Program \/ Project \/ Activity Description/).fill('Stale tab row')
     await dialog.getByLabel(/^MOOE/).fill('1000')
+    await chooseCategory(page, 'MOOE')
     await dialog.getByRole('button', { name: 'Add item' }).click()
     await expect(dialog).toContainText('Switch back to CMO')
 

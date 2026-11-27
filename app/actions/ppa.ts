@@ -4,12 +4,12 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireSession } from '@/lib/auth/session'
 import { staleOfficeMessage } from '@/lib/auth/stale-office'
-import { getRowHistory } from '@/lib/data/aip'
-import { ppaSchema, insertRowSchema } from '@/lib/validations/ppa'
+import { getPpaProfile, getRowHistory } from '@/lib/data/aip'
+import { ppaSchema, insertRowSchema, profileSchema } from '@/lib/validations/ppa'
 import { routes } from '@/lib/routes'
 import { ppaDeleteRefusal } from '@/lib/ppmp/refusals'
 import { fail, type ActionResult } from './types'
-import type { PpaRevision } from '@/types/tracks'
+import type { PpaProfile, PpaRevision } from '@/types/tracks'
 
 /**
  * A row of the AIP — a line of the programme, or a column-C heading. Both are
@@ -50,6 +50,7 @@ export async function createPpa(input: unknown): Promise<ActionResult<{ id: stri
       p_amount_mooe: isHeader ? 0 : parsed.amountMooe,
       p_amount_fe: isHeader ? 0 : parsed.amountFe,
       p_amount_co: isHeader ? 0 : parsed.amountCo,
+      p_category: isHeader ? null : parsed.category,
     }).single<{ id: string }>()
 
     if (error) {
@@ -85,6 +86,7 @@ export async function updatePpa(ppaId: string, input: unknown): Promise<ActionRe
         amount_mooe: isHeader ? 0 : parsed.amountMooe,
         amount_fe: isHeader ? 0 : parsed.amountFe,
         amount_co: isHeader ? 0 : parsed.amountCo,
+        category: isHeader ? null : parsed.category,
       })
       .eq('id', ppaId)
       .select('id')
@@ -166,6 +168,12 @@ function friendly(message: string): string {
   if (message.includes('ppas_header_is_caption_only')) {
     return 'A column-C heading carries only its text — no dates, office or amounts.'
   }
+  if (message.includes('ppas_header_has_no_profile')) {
+    return 'A column-C heading has no category and no Project Profile.'
+  }
+  if (message.includes('ppa_profile_components')) {
+    return 'This item is locked, so its Project Profile cannot be changed.'
+  }
   if (message.includes('ppas_schedule_order')) {
     return 'The completion date cannot be before the start date.'
   }
@@ -193,6 +201,63 @@ export async function ppaHistory(ppaId: string): Promise<ActionResult<PpaRevisio
   try {
     await requireSession()
     return { ok: true, data: await getRowHistory(ppaId) }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/**
+ * A Development PPA's Project Profile, read on demand when the dialog opens:
+ * the grid's two thousand rows carry only what the profile is missing.
+ */
+export async function ppaProfile(ppaId: string): Promise<ActionResult<PpaProfile>> {
+  try {
+    await requireSession()
+    const profile = await getPpaProfile(ppaId)
+    if (!profile) throw new Error('This row is no longer on record.')
+    return { ok: true, data: profile }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/**
+ * Save the profile's text and its component table together, through
+ * tracks.save_ppa_profile — SECURITY INVOKER, so the row's own lock judges it
+ * exactly as it judges an edit of the row.
+ */
+export async function savePpaProfile(input: unknown): Promise<ActionResult> {
+  try {
+    await requireSession()
+    const parsed = profileSchema.parse(input)
+    const supabase = await createClient()
+
+    const { error } = await supabase.rpc('save_ppa_profile', {
+      p_ppa_id: parsed.ppaId,
+      p_profile: {
+        alignment: parsed.alignment,
+        outcomes: parsed.outcomes,
+        beneficiaries: parsed.beneficiaries,
+        objectives: parsed.objectives,
+        purok: parsed.purok,
+        barangay: parsed.barangay,
+        justification: parsed.justification,
+        readiness: parsed.readiness,
+      },
+      p_components: parsed.components.map((c) => ({
+        id: c.id ?? null, component: c.component,
+        year1: c.year1, year2: c.year2, year3: c.year3,
+      })),
+    })
+
+    if (error) {
+      throw new Error(
+        (await staleOfficeMessage({ aipId: parsed.aipId })) ?? friendly(error.message))
+    }
+
+    revalidatePath(routes.aip(parsed.aipId))
+    revalidatePath(routes.consolidated)
+    return { ok: true, data: undefined }
   } catch (error) {
     return fail(error)
   }

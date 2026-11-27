@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import {
   AlertTriangle, ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, ChevronDown,
-  CircleDashed, Filter, History, Pencil, Plus, Trash2, Undo2,
+  CircleDashed, FileText, Filter, History, Pencil, Plus, Trash2, Undo2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,9 +12,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { buildGrid, filterRows } from '@/lib/aip/grid-model'
 import { REVIEW_STATUS_LABELS } from '@/lib/auth/permissions'
+import {
+  CATEGORIES, CATEGORY_LABELS, CATEGORY_SHORT, profileStanding, type CategoryFilter,
+} from '@/lib/aip/profile'
 import { money, moneyTotal, schedule } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { PpaRowView, ReviewDecision } from '@/types/tracks'
@@ -62,6 +68,12 @@ export interface AipGridProps {
    * anyone provisioned, so there is no row on which it is withheld.
    */
   onHistory?: (row: PpaRowView) => void
+  /**
+   * Open a Development PPA's Project Profile. Passing it puts "Project profile"
+   * in the menu of every Development row: to fill in where the viewer may edit
+   * the row, to read where they may not.
+   */
+  onProfile?: (row: PpaRowView) => void
 }
 
 const HEAD = [
@@ -85,24 +97,29 @@ const CELL = 'border border-border/70 px-2 py-1.5 align-top'
 export function AipGrid({
   rows, canEdit, canAddRow, canDelete, canReview = false,
   showReviewColumn = false, showAuthorColumn = false,
-  showDepartmentBands = true, onAdd, onEdit, onDelete, onReview, onHistory,
+  showDepartmentBands = true, onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
 }: AipGridProps) {
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<CategoryFilter>('all')
 
-  const filtered = useMemo(() => filterRows(rows, query), [rows, query])
+  const isFiltered = query.trim().length > 0 || category !== 'all'
+  const filtered = useMemo(() => filterRows(rows, query, category), [rows, query, category])
   const grid = useMemo(
-    () => buildGrid(filtered, { showDepartmentBands, filtered: query.trim().length > 0 }),
-    [filtered, showDepartmentBands, query],
+    () => buildGrid(filtered, { showDepartmentBands, filtered: isFiltered }),
+    [filtered, showDepartmentBands, isFiltered],
   )
 
   // The menu column earns its place only if this viewer can do something. On a
   // returned AIP that is true for the returned rows alone, which is why canEdit
   // is consulted rather than canAddRow on its own.
   const interactive = useMemo(
-    () => canAddRow || canReview || onHistory !== undefined || filtered.some(canEdit),
-    [canAddRow, canReview, onHistory, filtered, canEdit],
+    () => canAddRow || canReview || onHistory !== undefined || onProfile !== undefined
+      || filtered.some(canEdit),
+    [canAddRow, canReview, onHistory, onProfile, filtered, canEdit],
   )
-  const columnCount = HEAD.length
+  // The category is on screen only, like the review column: the AIP form has no
+  // column for it, and every printed column is asserted against the workbook.
+  const columnCount = HEAD.length + 1
     + (interactive ? 1 : 0)
     + (showReviewColumn ? 1 : 0)
     + (showAuthorColumn ? 1 : 0)
@@ -122,6 +139,7 @@ export function AipGrid({
           onDelete={onDelete}
           onReview={onReview}
           onHistory={onHistory}
+          onProfile={onProfile}
         />
       </td>
     )
@@ -139,7 +157,19 @@ export function AipGrid({
             className="pl-8"
           />
         </div>
-        {query ? (
+        <Select value={category} onValueChange={(value) => setCategory(value as CategoryFilter)}>
+          <SelectTrigger className="w-52" aria-label="Filter by category">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All categories</SelectItem>
+            {CATEGORIES.map((value) => (
+              <SelectItem key={value} value={value}>{CATEGORY_LABELS[value]}</SelectItem>
+            ))}
+            <SelectItem value="none">No category set</SelectItem>
+          </SelectContent>
+        </Select>
+        {isFiltered ? (
           <span className="text-sm text-muted-foreground">
             {filtered.length} of {rows.length} rows
           </span>
@@ -169,6 +199,12 @@ export function AipGrid({
                   </span>
                 </th>
               ) : null}
+              <th className={cn(CELL, 'w-32 font-semibold whitespace-nowrap')}>
+                <span className="block">Category</span>
+                <span className="block text-xs font-normal text-muted-foreground">
+                  not printed
+                </span>
+              </th>
               {HEAD.map((column) => (
                 <th key={column.label}
                     className={cn(CELL, 'font-semibold whitespace-nowrap', column.className)}>
@@ -229,6 +265,7 @@ export function AipGrid({
                           {entry.row.author_name ?? ''}
                         </td>
                       ) : null}
+                      <td className={cn(CELL, 'w-32')} />
                       <td colSpan={HEAD.length}
                           className={cn(CELL, 'font-semibold')}>
                         {entry.name}
@@ -249,6 +286,7 @@ export function AipGrid({
                           {row.author_name ?? <span className="italic">not recorded</span>}
                         </td>
                       ) : null}
+                      <td className={cn(CELL, 'w-32')}><CategoryCell row={row} /></td>
                       <td className={cn(CELL, 'whitespace-nowrap font-mono text-xs')}>{row.ref_code ?? ''}</td>
                       <td className={cn(CELL, 'text-center tabular-nums')}>{row.item_no ?? ''}</td>
                       <td className={CELL}>
@@ -296,6 +334,7 @@ export function AipGrid({
                       {interactive ? <td className={cn(CELL, 'w-10')} /> : null}
                       {showReviewColumn ? <td className={cn(CELL, 'w-28')} /> : null}
                       {showAuthorColumn ? <td className={cn(CELL, 'w-36')} /> : null}
+                      <td className={cn(CELL, 'w-32')} />
                       <td colSpan={8} className={cn(CELL, 'text-right')}>
                         {entry.label}
                         {entry.filtered ? (
@@ -327,7 +366,7 @@ export function AipGrid({
  */
 function RowMenu({
   row, canEditRow, canModifyStructure, canDeleteRow, canReview,
-  onAdd, onEdit, onDelete, onReview, onHistory,
+  onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
 }: {
   row: PpaRowView
   canEditRow: boolean
@@ -339,9 +378,13 @@ function RowMenu({
   onDelete?: (row: PpaRowView) => void
   onReview?: (row: PpaRowView, decision: ReviewDecision) => void
   onHistory?: (row: PpaRowView) => void
+  onProfile?: (row: PpaRowView) => void
 }) {
   const label = row.row_kind === 'header' ? row.description : `item ${row.item_no}`
-  if (!canEditRow && !canModifyStructure && !canDeleteRow && !canReview && !onHistory) {
+  const hasProfile = onProfile !== undefined && row.row_kind === 'ppa'
+    && row.category === 'development'
+  if (!canEditRow && !canModifyStructure && !canDeleteRow && !canReview && !onHistory
+      && !hasProfile) {
     return null
   }
 
@@ -387,6 +430,16 @@ function RowMenu({
           </>
         ) : null}
 
+        {hasProfile ? (
+          <>
+            {canEditRow ? null : canModifyStructure ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuItem onSelect={() => onProfile?.(row)}>
+              <FileText className="size-4" />
+              {canEditRow ? 'Project profile' : 'View project profile'}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+
         {onHistory ? (
           <>
             {canEditRow || canModifyStructure || canReview ? <DropdownMenuSeparator /> : null}
@@ -406,6 +459,40 @@ function RowMenu({
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * The row's category, and for a Development PPA whether its Project Profile is
+ * complete — the thing that decides whether it can be approved.
+ */
+function CategoryCell({ row }: { row: PpaRowView }) {
+  if (!row.category) {
+    return <span className="text-xs italic text-muted-foreground">not set</span>
+  }
+  const standing = profileStanding(row)
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <span className="text-xs font-medium">{CATEGORY_SHORT[row.category]}</span>
+      {standing === 'complete' ? (
+        <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 className="size-3" /> Profile complete
+        </span>
+      ) : null}
+      {standing === 'incomplete' ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span tabIndex={0}
+                  className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="size-3" /> Profile incomplete
+            </span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">
+            Missing: {row.profile_gaps.join('; ')}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+    </div>
   )
 }
 

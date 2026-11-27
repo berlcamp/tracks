@@ -28,6 +28,7 @@ function row(overrides: Partial<PpaRowView> & { id: string }): PpaRowView {
     open_return_id: null, open_return_reason: null, open_return_at: null,
     is_returned: false,
     fund_id: null, fund_code: null, fund_label: null,
+    category: null, profile_gaps: [],
     ...overrides,
   }
 }
@@ -161,6 +162,39 @@ describe('filterRows', () => {
       row({ id: '1', description: 'Acquisition of Office Supplies', sort_order: 2 }),
     ]
     expect(filterRows(withHeadings, 'tech4ed').map((r) => r.id)).toEqual(['h1'])
+  })
+
+  it('filters by category, keeping only the headings with a row still under them', () => {
+    const withHeadings = [
+      header('h1', 'ROADS', { sort_order: 1 }),
+      row({ id: '1', description: 'Concreting', category: 'development', sort_order: 2 }),
+      header('h2', 'SUPPLIES', { sort_order: 3 }),
+      row({ id: '2', description: 'Bond paper', category: 'mooe', sort_order: 4 }),
+      row({ id: '3', description: 'Legacy row', category: null, sort_order: 5 }),
+    ]
+    expect(filterRows(withHeadings, '', 'development').map((r) => r.id)).toEqual(['h1', '1'])
+    expect(filterRows(withHeadings, '', 'mooe').map((r) => r.id)).toEqual(['h2', '2'])
+    expect(filterRows(withHeadings, '', 'none').map((r) => r.id)).toEqual(['h2', '3'])
+  })
+
+  it('a heading matching the search is not kept over rows of another category', () => {
+    const withHeadings = [
+      header('h1', 'ROADS', { sort_order: 1 }),
+      row({ id: '1', description: 'Bond paper', category: 'mooe', sort_order: 2 }),
+    ]
+    expect(filterRows(withHeadings, 'roads', 'development')).toEqual([])
+  })
+
+  it('an outer heading looks past the inner one beneath it, and no further', () => {
+    const nested = [
+      header('h1', 'SUPPORT TO NATIONAL AGENCIES', { sort_order: 1 }),
+      header('h2', 'DILG', { sort_order: 2 }),
+      row({ id: '1', description: 'Assistance to DILG', category: 'mooe', sort_order: 3 }),
+      header('h3', 'ROADS', { sort_order: 4 }),
+      row({ id: '2', description: 'Concreting', category: 'development', sort_order: 5 }),
+    ]
+    expect(filterRows(nested, '', 'mooe').map((r) => r.id)).toEqual(['h1', 'h2', '1'])
+    expect(filterRows(nested, '', 'development').map((r) => r.id)).toEqual(['h3', '2'])
   })
 
   it('matches the AIP reference code', () => {

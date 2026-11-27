@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 import { AipGrid } from './aip-grid'
 import { PpaDialog } from './ppa-dialog'
+import { ProfileDialog } from './profile-dialog'
 import { RowHistoryDialog } from './row-history'
 import { canEditPpa, contextForRow, lockOf, type Viewer } from '@/lib/auth/permissions'
 import type { PpaRowView } from '@/types/tracks'
@@ -42,6 +43,8 @@ export function ConsolidatedGrid({ rows, viewer }: {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [history, setHistory] = useState<PpaRowView | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [profile, setProfile] = useState<{ id: string; canEdit: boolean } | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   const canEdit = useCallback(
     (row: PpaRowView) => canEditPpa(contextForRow(viewer, row), lockOf(row)),
@@ -57,6 +60,16 @@ export function ConsolidatedGrid({ rows, viewer }: {
         showDepartmentBands
         onEdit={(row) => { setEditing(row); setDialogOpen(true) }}
         onHistory={(row) => { setHistory(row); setHistoryOpen(true) }}
+        onProfile={(row) => {
+          setProfile({ id: row.id, canEdit: canEdit(row) }); setProfileOpen(true)
+        }}
+      />
+
+      <ProfileDialog
+        ppaId={profile?.id ?? null}
+        canEdit={profile?.canEdit ?? false}
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
       />
 
       {/* The document a row belongs to is the row's own, not the screen's: this
@@ -69,6 +82,9 @@ export function ConsolidatedGrid({ rows, viewer }: {
           fundLabel={editing.fund_label}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
+          onDevelopmentSaved={(id) => {
+            setProfile({ id, canEdit: true }); setProfileOpen(true)
+          }}
         />
       ) : null}
 

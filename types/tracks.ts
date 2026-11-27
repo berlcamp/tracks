@@ -97,6 +97,12 @@ export interface Aip {
  *  description and nothing else. */
 export type PpaRowKind = 'ppa' | 'header'
 
+/**
+ * What kind of PPA a row is — not its expense classes. A Development PPA can
+ * carry MOOE and CO alike; it is the one that needs a Project Profile.
+ */
+export type PpaCategory = 'ps' | 'mooe' | 'development'
+
 /** Where a row has got to with whoever is reading it now. */
 export type ReviewStatus = 'pending' | 'approved' | 'returned'
 export type ReviewDecision = 'approved' | 'returned'
@@ -160,6 +166,49 @@ export interface PpaRowView {
   fund_id: string | null
   fund_code: string | null
   fund_label: string | null
+  /** Null on a heading, and on rows encoded before the category existed. */
+  category: PpaCategory | null
+  /**
+   * The parts of a Development PPA's Project Profile still empty, in the form's
+   * own words. Empty for every other row — tracks.ppa_profile_gaps.
+   */
+  profile_gaps: string[]
+}
+
+/** A Development PPA's Project Profile, as the dialog and the print page read it. */
+export interface PpaProfile {
+  ppa_id: string
+  aip_id: string
+  period_year: number
+  department_name: string
+  ref_code: string | null
+  /** The Project Title: column (2), the row's own description. */
+  description: string
+  implementing_office: string | null
+  amount_total: number
+  category: PpaCategory | null
+  alignment: string | null
+  outcomes: string | null
+  beneficiaries: string | null
+  objectives: string | null
+  purok: string | null
+  barangay: string | null
+  justification: string | null
+  readiness: string | null
+  components: PpaProfileComponent[]
+  /** The components' Total row, from tracks.v_ppa_profile_totals. Null with none. */
+  totals: { amount_year1: number; amount_year2: number; amount_year3: number; amount_total: number } | null
+  gaps: string[]
+}
+
+/** One line of "Project Components and Investment Requirement". */
+export interface PpaProfileComponent {
+  id: string
+  component: string
+  amount_year1: number
+  amount_year2: number
+  amount_year3: number
+  amount_total: number
 }
 
 /**

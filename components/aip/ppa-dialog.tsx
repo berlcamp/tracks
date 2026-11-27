@@ -14,7 +14,8 @@ import {
 } from '@/components/ui/select'
 import { createPpa, updatePpa } from '@/app/actions/ppa'
 import { moneyTotal } from '@/lib/format'
-import type { PpaRowKind, PpaRowView } from '@/types/tracks'
+import { CATEGORIES, CATEGORY_LABELS } from '@/lib/aip/profile'
+import type { PpaCategory, PpaRowKind, PpaRowView } from '@/types/tracks'
 import type { RowPlacement } from './aip-grid'
 
 /**
@@ -43,9 +44,15 @@ export interface PpaDialogProps {
   placement?: RowPlacement
   open: boolean
   onOpenChange: (open: boolean) => void
+  /**
+   * Called after a save that leaves a Development PPA, so the screen can open
+   * its Project Profile next — the row cannot be approved without one.
+   */
+  onDevelopmentSaved?: (ppaId: string) => void
 }
 
 interface FormState {
+  category: PpaCategory | ''
   refCode: string
   description: string
   implementingOffice: string
@@ -61,6 +68,7 @@ interface FormState {
 
 function empty(fundLabel?: string | null): FormState {
   return {
+    category: '',
     refCode: '', description: '', implementingOffice: '',
     startDate: '', endDate: '', expectedOutput: '',
     fundingSource: fundLabel ?? '',
@@ -70,6 +78,7 @@ function empty(fundLabel?: string | null): FormState {
 
 function fromRow(row: PpaRowView): FormState {
   return {
+    category: row.category ?? '',
     refCode: row.ref_code ?? '',
     description: row.description,
     implementingOffice: row.implementing_office ?? '',
@@ -95,7 +104,7 @@ function numberField(value: number | string): string {
  * synchronously during the commit and cascade an extra render on every open.
  */
 export function PpaDialog({
-  aipId, row, anchor, placement = 'end', open, onOpenChange, fundLabel,
+  aipId, row, anchor, placement = 'end', open, onOpenChange, fundLabel, onDevelopmentSaved,
 }: PpaDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -109,6 +118,7 @@ export function PpaDialog({
             placement={placement}
             fundLabel={fundLabel}
             onOpenChange={onOpenChange}
+            onDevelopmentSaved={onDevelopmentSaved}
           />
         ) : null}
       </DialogContent>
@@ -117,7 +127,7 @@ export function PpaDialog({
 }
 
 function PpaForm({
-  aipId, row, anchor, placement = 'end', onOpenChange, fundLabel,
+  aipId, row, anchor, placement = 'end', onOpenChange, fundLabel, onDevelopmentSaved,
 }: Omit<PpaDialogProps, 'open'>) {
   const [form, setForm] = useState<FormState>(() => (row ? fromRow(row) : empty(fundLabel)))
   // Editing keeps the row's own kind; adding asks, because the two are
@@ -163,6 +173,10 @@ function PpaForm({
       const noun = kind === 'header' ? 'Heading' : 'Item'
       toast.success(row ? `${noun} updated.` : `${noun} added.`)
       onOpenChange(false)
+      if (kind === 'ppa' && form.category === 'development') {
+        const id = row ? row.id : (result.data as { id: string } | undefined)?.id
+        if (id) onDevelopmentSaved?.(id)
+      }
     })
   }
 
@@ -203,6 +217,31 @@ function PpaForm({
               </Select>
             </Field>
           )}
+
+          {kind === 'ppa' ? (
+            <Field label="Category" htmlFor="ppa-category" hint="not printed" required>
+              <Select
+                value={form.category}
+                onValueChange={(value) =>
+                  setForm((current) => ({ ...current, category: value as PpaCategory }))}
+              >
+                <SelectTrigger id="ppa-category">
+                  <SelectValue placeholder="Personal Services, MOOE or Development PPA" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map((value) => (
+                    <SelectItem key={value} value={value}>{CATEGORY_LABELS[value]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {form.category === 'development' ? (
+                <p className="text-xs text-muted-foreground">
+                  A Development PPA needs a complete Project Profile before it can be
+                  approved. You will fill it in after saving.
+                </p>
+              ) : null}
+            </Field>
+          ) : null}
 
           {kind === 'ppa' ? (
             <Field label="AIP Ref. Code" htmlFor="ppa-ref-code" hint="(1)">

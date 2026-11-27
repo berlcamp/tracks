@@ -7,8 +7,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { readAllPages } from './pages'
 import type {
-  Aip, AipPeriod, AipTotals, Department, PeriodTotals, PpaRowView,
-  PpaRevision, SectorTotals, StatutoryFund, StatutoryFundTotals,
+  Aip, AipPeriod, AipTotals, Department, PeriodTotals, PpaProfile, PpaProfileComponent,
+  PpaRowView, PpaRevision, SectorTotals, StatutoryFund, StatutoryFundTotals,
 } from '@/types/tracks'
 
 export async function getCurrentPeriod(): Promise<AipPeriod | null> {
@@ -297,4 +297,124 @@ export async function getVisibleDemoPeriod(): Promise<AipPeriod | null> {
  */
 export async function getLandingPeriod(): Promise<AipPeriod | null> {
   return (await getVisibleDemoPeriod()) ?? getCurrentPeriod()
+}
+
+const PROFILE_ROW_COLUMNS = 'id, aip_id, period_year, department_name, ref_code, description, '
+  + 'implementing_office, amount_total, category, profile_gaps, item_no, sort_order'
+const PROFILE_TEXT_COLUMNS = 'id, profile_alignment, profile_outcomes, profile_beneficiaries, '
+  + 'profile_objectives, profile_purok, profile_barangay, profile_justification, profile_readiness'
+
+type ProfileRowView = Pick<PpaRowView,
+  'id' | 'aip_id' | 'period_year' | 'department_name' | 'ref_code' | 'description'
+  | 'implementing_office' | 'amount_total' | 'category' | 'profile_gaps' | 'item_no'
+  | 'sort_order'>
+interface ProfileText {
+  id: string
+  profile_alignment: string | null
+  profile_outcomes: string | null
+  profile_beneficiaries: string | null
+  profile_objectives: string | null
+  profile_purok: string | null
+  profile_barangay: string | null
+  profile_justification: string | null
+  profile_readiness: string | null
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Join a row's view figures, its profile text and its components into one
+ * profile. The gaps come from the view — "complete" is decided in SQL once.
+ */
+async function assembleProfiles(rows: ProfileRowView[]): Promise<PpaProfile[]> {
+  if (rows.length === 0) return []
+  const supabase = await createClient()
+  const ids = rows.map((row) => row.id)
+
+  type Totals = NonNullable<PpaProfile['totals']> & { ppa_id: string }
+  const [texts, components, totals] = await Promise.all([
+    readAllPages<ProfileText>((from, to) => supabase
+      .from('ppas').select(PROFILE_TEXT_COLUMNS).in('id', ids)
+      .order('id').range(from, to)
+      .returns<ProfileText[]>()),
+    readAllPages<PpaProfileComponent & { ppa_id: string; sort_order: number }>((from, to) =>
+      supabase
+        .from('ppa_profile_components')
+        .select('id, ppa_id, sort_order, component, amount_year1, amount_year2, amount_year3, amount_total')
+        .in('ppa_id', ids)
+        .order('ppa_id').order('sort_order').order('id').range(from, to)
+        .returns<(PpaProfileComponent & { ppa_id: string; sort_order: number })[]>()),
+    readAllPages<Totals>((from, to) => supabase
+      .from('v_ppa_profile_totals').select('*').in('ppa_id', ids)
+      .order('ppa_id').range(from, to)
+      .returns<Totals[]>()),
+  ])
+  const totalsOf = new Map(totals.map(({ ppa_id, ...t }) => [ppa_id, t]))
+
+  const textOf = new Map(texts.map((t) => [t.id, t]))
+  const componentsOf = new Map<string, PpaProfileComponent[]>()
+  for (const c of components) {
+    const list = componentsOf.get(c.ppa_id) ?? []
+    list.push({
+      id: c.id, component: c.component, amount_year1: c.amount_year1,
+      amount_year2: c.amount_year2, amount_year3: c.amount_year3, amount_total: c.amount_total,
+    })
+    componentsOf.set(c.ppa_id, list)
+  }
+
+  return rows.map((row) => {
+    const text = textOf.get(row.id)
+    return {
+      ppa_id: row.id,
+      aip_id: row.aip_id,
+      period_year: row.period_year,
+      department_name: row.department_name,
+      ref_code: row.ref_code,
+      description: row.description,
+      implementing_office: row.implementing_office,
+      amount_total: row.amount_total,
+      category: row.category,
+      alignment: text?.profile_alignment ?? null,
+      outcomes: text?.profile_outcomes ?? null,
+      beneficiaries: text?.profile_beneficiaries ?? null,
+      objectives: text?.profile_objectives ?? null,
+      purok: text?.profile_purok ?? null,
+      barangay: text?.profile_barangay ?? null,
+      justification: text?.profile_justification ?? null,
+      readiness: text?.profile_readiness ?? null,
+      components: componentsOf.get(row.id) ?? [],
+      totals: totalsOf.get(row.id) ?? null,
+      gaps: row.profile_gaps ?? [],
+    }
+  })
+}
+
+/** One row's Project Profile, or null when the row is not on record. */
+export async function getPpaProfile(ppaId: string): Promise<PpaProfile | null> {
+  if (!UUID.test(ppaId)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('v_ppa_rows').select(PROFILE_ROW_COLUMNS)
+    .eq('id', ppaId).eq('row_kind', 'ppa')
+    .maybeSingle<ProfileRowView>()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const [profile] = await assembleProfiles([data])
+  return profile ?? null
+}
+
+/**
+ * Every Development PPA's profile in one document, in document order — what
+ * the print page prints, one to a page. A failed read throws, so a missing
+ * profile is never printed as no profile.
+ */
+export async function getAipProfiles(aipId: string): Promise<PpaProfile[]> {
+  if (!UUID.test(aipId)) return []
+  const supabase = await createClient()
+  const rows = await readAllPages<ProfileRowView>((from, to) => supabase
+    .from('v_ppa_rows').select(PROFILE_ROW_COLUMNS)
+    .eq('aip_id', aipId).eq('row_kind', 'ppa').eq('category', 'development')
+    .order('sort_order').order('id').range(from, to)
+    .returns<ProfileRowView[]>())
+  return assembleProfiles(rows)
 }

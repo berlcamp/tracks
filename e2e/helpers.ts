@@ -40,3 +40,15 @@ export async function openFirstAip(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Open' }).first().click()
   await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
 }
+
+/**
+ * Picks the PPA dialog's category. Every PPA row must have one before it saves;
+ * a Development PPA then needs its Project Profile.
+ */
+export async function chooseCategory(
+  page: Page,
+  label: 'Personal Services' | 'MOOE' | 'Development PPA',
+): Promise<void> {
+  await page.getByRole('dialog').getByLabel(/^Category/).click()
+  await page.getByRole('option', { name: label, exact: true }).click()
+}

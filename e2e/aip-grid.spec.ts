@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, openFirstAip, signIn } from './helpers'
+import { DEPARTMENT_EMAIL, chooseCategory, openFirstAip, signIn } from './helpers'
 
 test.describe('the AIP grid', () => {
   test.beforeEach(async ({ page }) => {
@@ -52,6 +52,7 @@ test.describe('the AIP grid', () => {
     // Column (12) adds up as you type — the figure everyone checks.
     await expect(dialog.getByText('125,000.00')).toBeVisible()
 
+    await chooseCategory(page, 'Personal Services')
     await dialog.getByRole('button', { name: 'Add item' }).click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
     await expect(page.getByText(description)).toBeVisible({ timeout: 30_000 })
