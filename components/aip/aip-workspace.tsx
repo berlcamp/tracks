@@ -132,7 +132,7 @@ export function AipWorkspace({
                   else toast.error(result.error)
                 })}
             >
-              <Send className="size-4" /> Submit to City Planning
+              <Send className="size-4" /> Submit to Planning Office
             </Button>
           ) : null}
 

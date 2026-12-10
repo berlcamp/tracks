@@ -497,7 +497,7 @@ export function ManualContent() {
             PPMP”); returning needs a reason, which the encoder sees.</Step>
           <Step>To take back an approval, choose <Ui>Approve again</Ui> or <Ui>Return for revision</Ui>
             on the approved row. Every decision is kept in order; nothing is overwritten.</Step>
-          <Step>When every row is approved, choose <Ui>Submit to City Planning</Ui>. Until then the
+          <Step>When every row is approved, choose <Ui>Submit to Planning Office</Ui>. Until then the
             button is unavailable and the page says <em>“Submitting opens once nothing is left
             waiting.”</em></Step>
         </Steps>
@@ -535,7 +535,7 @@ export function ManualContent() {
             and lists each one with its reason.</Step>
           <Step>Correct each returned row with <Ui>Edit row</Ui>. Only these rows can be edited.</Step>
           <Step>Choose <Ui>Mark corrected</Ui> beside each item once it is fixed.</Step>
-          <Step>The head approves the corrected rows and resubmits with <Ui>Submit to City Planning</Ui>.</Step>
+          <Step>The head approves the corrected rows and resubmits with <Ui>Submit to Planning Office</Ui>.</Step>
         </Steps>
       </ManualSection>
 
@@ -1089,7 +1089,7 @@ export function ManualContent() {
               <li>You are working as a different office — check the header.</li>
             </Bullets>
           </Faq>
-          <Faq q="“Submit to City Planning” is unavailable.">
+          <Faq q="“Submit to Planning Office” is unavailable.">
             <p>Every row has to be approved by the head first, and every Development PPA needs a
               complete Project Profile. Look for rows reading “Not yet checked” or “For revision”.</p>
           </Faq>

@@ -80,7 +80,7 @@ async function freshCmoPlan(page: Page): Promise<string> {
   await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
   const aipUrl = page.url()
   await approveEveryRow(page)
-  await page.getByRole('button', { name: 'Submit to City Planning' }).click()
+  await page.getByRole('button', { name: 'Submit to Planning Office' }).click()
   await expect(page.getByText('Submitted to the City Planning Office.')).toBeVisible({ timeout: 30_000 })
 
   await signIn(page)

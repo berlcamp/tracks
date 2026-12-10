@@ -149,7 +149,7 @@ test.describe('per-row review', () => {
       // The head signs for every line, so the count is on screen…
       await expect(page.getByText(/\d+ of \d+ rows? approved/)).toBeVisible()
       // …and submitting is not offered while any of them is outstanding.
-      await expect(page.getByRole('button', { name: 'Submit to City Planning' }))
+      await expect(page.getByRole('button', { name: 'Submit to Planning Office' }))
         .toHaveCount(0)
 
       // Both decisions are offered on the row itself.
