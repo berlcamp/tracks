@@ -63,11 +63,14 @@ export interface MonitoringRow extends PpaFinancials {
 export async function getMonitoring(
   periodId: string,
   document?: { fundId: string | null },
+  /** One office's rows only, for a reader whose report is their own office's. */
+  departmentId?: string | null,
 ): Promise<MonitoringRow[]> {
   const supabase = await createClient()
   // A builder keeps what it is given, so each page starts a new one.
   const rows = await readAllPages<MonitoringRow>((from, to) => {
-    const query = supabase.from('v_monitoring').select('*').eq('period_id', periodId)
+    const all = supabase.from('v_monitoring').select('*').eq('period_id', periodId)
+    const query = departmentId ? all.eq('department_id', departmentId) : all
     return (document
       ? (document.fundId ? query.eq('fund_id', document.fundId) : query.is('fund_id', null))
       : query)

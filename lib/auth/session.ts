@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import type { Department, Profile, UserRole } from '@/types/tracks'
@@ -30,36 +31,42 @@ export interface SessionContext {
  * profile — an uninvited Google account. Callers redirect; they never fall
  * through to rendering data. RLS returns zero rows regardless, but a page that
  * renders an empty grid to a stranger is still a page a stranger reached.
+ *
+ * `cache()` is per request, never across requests: the layout and the page both
+ * ask, and one render should pay for the answer once.
  */
-export async function getSessionContext(): Promise<SessionContext | null> {
+export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-
-  const { data: profile } = await supabase
-    .from('profiles').select('*').eq('auth_user_id', user.id).maybeSingle<Profile>()
-  if (!profile) return null
+  // The proxy has already asked the auth server about this session. getClaims()
+  // verifies the token's signature here, and goes back to the auth server itself
+  // when the project's signing key is a shared secret.
+  const { data: auth } = await supabase.auth.getClaims()
+  const userId = auth?.claims.sub
+  if (!userId) return null
 
   // A person may hold several offices and works as one of them per request.
   // WHICH one is the database's answer, not a choice re-made here: asking
   // `current_membership_id()` means the office this page says you are working
   // as is the office every policy on the page is judging you as.
-  const [{ data: roleRows }, { data: currentId }] = await Promise.all([
+  //
+  // The roles come embedded in the profile, so this is one wait and not two.
+  // The foreign key is named because user_roles points at profiles twice.
+  type RoleRow = { id: string; role: UserRole; department: Department | null }
+  const [{ data }, { data: currentId }] = await Promise.all([
     supabase
-      .from('user_roles')
-      .select('id, role, department:departments(*)')
-      .eq('profile_id', profile.id)
-      .eq('status', 'active')
-      .order('created_at'),
+      .from('profiles')
+      .select('*, roles:user_roles!user_roles_profile_id_fkey('
+        + 'id, role, department:departments(*))')
+      .eq('auth_user_id', userId)
+      .eq('roles.status', 'active')
+      .order('created_at', { referencedTable: 'roles' })
+      .maybeSingle<Profile & { roles: RoleRow[] }>(),
     supabase.rpc('current_membership_id'),
   ])
+  if (!data) return null
 
-  const rows = (roleRows ?? []) as unknown as {
-    id: string
-    role: UserRole
-    department: Department | null
-  }[]
+  const { roles: rows, ...profile } = data
   const current = rows.find((row) => row.id === currentId) ?? null
   // An office that has been deactivated cannot be worked as, so it is not
   // offered — the database would fall back past it anyway.
@@ -73,7 +80,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     department: current?.department ?? null,
     memberships,
   }
-}
+})
 
 export async function requireSession(): Promise<SessionContext> {
   const ctx = await getSessionContext()

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RenderSlide } from '@/components/reports/slides'
-import { SLIDES, nextSlide, prevSlide, slideIndex } from '@/lib/reports/deck'
+import { SLIDES, nextSlide, prevSlide, resolveSlide, slideIndex } from '@/lib/reports/deck'
 import type { SlideId } from '@/lib/reports/deck'
 import type { PresentationDeck, PresentationPpaRow } from '@/lib/data/presentation'
 import { routes } from '@/lib/routes'
@@ -18,13 +18,16 @@ import { routes } from '@/lib/routes'
  * clicker that sends arrows and Page Up/Down and nothing else. The buttons are
  * for the person driving from the laptop.
  */
-export function PresentDeck({ deck, portfolio, slideId }: {
+export function PresentDeck({ deck, portfolio, slideId: initialSlide }: {
   deck: PresentationDeck
   portfolio: PresentationPpaRow[]
   slideId: SlideId
 }) {
   const router = useRouter()
   const params = useSearchParams()
+  // Every slide's figures are already here, so turning one is not a request: a
+  // clicker must not wait on the network in front of the Mayor.
+  const slideId = params.has('slide') ? resolveSlide(params.get('slide')) : initialSlide
   const [isFullscreen, setIsFullscreen] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
 
@@ -43,8 +46,8 @@ export function PresentDeck({ deck, portfolio, slideId }: {
   }, [params])
 
   const goto = useCallback((slide: SlideId) => {
-    router.push(href({ slide }, routes.planningReportsPresent) as never, { scroll: false })
-  }, [href, router])
+    window.history.pushState(null, '', href({ slide }, routes.planningReportsPresent))
+  }, [href])
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -86,20 +89,16 @@ export function PresentDeck({ deck, portfolio, slideId }: {
       <RenderSlide id={slideId} deck={deck} portfolio={portfolio} />
 
       <div className="flex items-center gap-2">
-        <Button asChild={!!back} variant="outline" size="sm" disabled={!back}>
-          {back
-            ? <Link href={href({ slide: back }, routes.planningReportsPresent) as never}
-                    scroll={false}><ChevronLeft className="size-4" /> Back</Link>
-            : <span><ChevronLeft className="size-4" /> Back</span>}
+        <Button variant="outline" size="sm" disabled={!back}
+                onClick={() => back && goto(back)}>
+          <ChevronLeft className="size-4" /> Back
         </Button>
         <span className="px-2 text-sm tabular-nums text-muted-foreground">
           {position + 1} / {SLIDES.length}
         </span>
-        <Button asChild={!!forward} variant="outline" size="sm" disabled={!forward}>
-          {forward
-            ? <Link href={href({ slide: forward }, routes.planningReportsPresent) as never}
-                    scroll={false}>Next <ChevronRight className="size-4" /></Link>
-            : <span>Next <ChevronRight className="size-4" /></span>}
+        <Button variant="outline" size="sm" disabled={!forward}
+                onClick={() => forward && goto(forward)}>
+          Next <ChevronRight className="size-4" />
         </Button>
         <Button variant="outline" size="sm" onClick={() => void toggleFullscreen()}>
           {isFullscreen

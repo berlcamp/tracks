@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
+import { Suspense } from 'react'
+import { LoadingBar } from '@/components/layout/loading-bar'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/components/layout/theme-provider'
@@ -41,6 +43,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           className={`${dmSans.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-svh bg-background font-sans antialiased">
         <ThemeProvider>
+          <Suspense fallback={null}><LoadingBar /></Suspense>
           <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
           <Toaster richColors position="top-right" />
         </ThemeProvider>

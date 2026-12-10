@@ -1,7 +1,9 @@
 'use client'
 
+import { useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
+import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { Label } from '@/components/ui/label'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -20,6 +22,8 @@ export function PeriodPicker({ periods, currentId }: {
   periods: AipPeriod[]
   currentId: string
 }) {
+  const [pending, startTransition] = useTransition()
+  useLoadingWhile(pending)
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -34,7 +38,7 @@ export function PeriodPicker({ periods, currentId }: {
         onValueChange={(id) => {
           const next = new URLSearchParams(params.toString())
           next.set('period', id)
-          router.push(`${pathname}?${next.toString()}` as never)
+          startTransition(() => router.push(`${pathname}?${next.toString()}` as never))
         }}
       >
         <SelectTrigger id="period-picker" className="w-48">

@@ -33,7 +33,8 @@ export default async function MonitoringPpaPage({
   const session = await requireSession()
   const supabase = await createClient()
 
-  const { data: ppa } = await supabase
+  const [{ data: ppa }, ledger] = await Promise.all([
+    supabase
     .from('v_ppa_rows')
     .select('id, description, department_name, item_no, amount_total')
     .eq('id', id)
@@ -43,13 +44,13 @@ export default async function MonitoringPpaPage({
       department_name: string
       item_no: number
       amount_total: number
-    }>()
+    }>(),
+    getPpaLedger(id),
+  ])
 
   // RLS returns nothing for a PPA this caller may not read, so a missing row is
   // genuinely "not found" from their point of view.
   if (!ppa) notFound()
-
-  const ledger = await getPpaLedger(id)
   // Only offer the way to the workspace to someone the workspace will let in.
   const canWorkTheLedger = session.isSuperAdmin || (session.role !== null &&
     ['budget', 'accounting', 'planning_staff', 'planning_admin'].includes(session.role))

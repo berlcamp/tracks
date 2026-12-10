@@ -85,7 +85,7 @@ export function SubmissionsTable<T extends AipTotals & { open_returns: number; p
                 </TableCell>
                 <TableCell>
                   <Button asChild size="sm" variant="ghost">
-                    <Link href={routes.aip(aip.aip_id) as never}>
+                    <Link prefetch={false} href={routes.aip(aip.aip_id) as never}>
                       Open <ArrowRight className="size-4" />
                     </Link>
                   </Button>

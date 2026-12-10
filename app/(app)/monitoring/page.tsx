@@ -24,9 +24,8 @@ export default async function MonitoringPage({
 }: {
   searchParams: Promise<{ fund?: string }>
 }) {
-  const session = await requireSession()
   const { fund: requestedFund } = await searchParams
-  const period = await getCurrentPeriod()
+  const [session, period] = await Promise.all([requireSession(), getCurrentPeriod()])
 
   if (!period) {
     return (
@@ -44,14 +43,16 @@ export default async function MonitoringPage({
   // Only the funds this reader has a document for: a department sees the ones
   // its own office filed, not the four that exist. A tab that opens on an empty
   // report is worse than no tab.
-  const funds = await listFiledFunds(period.id, session.department?.id ?? null)
+  const departmentId = session.department?.id ?? null
+  const fundsRead = listFiledFunds(period.id, departmentId)
+  // Which report to read depends on the tabs only when the URL names a fund.
+  const annualRead = requestedFund ? null : getMonitoring(period.id, { fundId: null }, departmentId)
+  annualRead?.catch(() => {})
+  const funds = await fundsRead
   const fundId = funds.some((f) => f.fund_id === requestedFund) ? requestedFund! : null
   const fund = fundId ? funds.find((f) => f.fund_id === fundId)! : null
 
-  const all = await getMonitoring(period.id, { fundId })
-  const rows = session.department
-    ? all.filter((row) => row.department_id === session.department!.id)
-    : all
+  const rows = await (annualRead ?? getMonitoring(period.id, { fundId }, departmentId))
   const totals = summarise(rows)
 
   return (

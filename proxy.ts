@@ -44,7 +44,13 @@ export async function proxy(request: NextRequest) {
   )
 
   // Refreshes the session cookie as a side effect. Must run before any redirect.
-  const { data: { user } } = await supabase.auth.getUser()
+  // With no session there is nothing to ask anybody about. With one, the two
+  // questions below go out together: PostgREST verifies the token for itself, so
+  // the profile does not have to wait for the auth server's answer.
+  const { data: { session } } = await supabase.auth.getSession()
+  const [{ data: { user } }, { data: profileId }] = session
+    ? await Promise.all([supabase.auth.getUser(), supabase.rpc('current_profile_id')])
+    : [{ data: { user: null } }, { data: null }]
 
   const { pathname } = request.nextUrl
   const isPublic =
@@ -59,8 +65,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  const { data: profile } = await supabase
-    .from('profiles').select('id').eq('auth_user_id', user.id).maybeSingle()
+  // current_profile_id() answers for an ACTIVE profile only, so a null is checked
+  // against the table before it is taken to mean "no profile".
+  const { data: profile } = profileId
+    ? { data: { id: profileId as string } }
+    : await supabase
+      .from('profiles').select('id').eq('auth_user_id', user.id).maybeSingle()
 
   if (!profile) {
     // Lazy provisioning: claim an invitation for this email. This is also how

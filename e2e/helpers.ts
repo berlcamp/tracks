@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 export const DEV_EMAIL = 'planning@tracks.local'
 export const DEPARTMENT_EMAIL = 'cmo.head@tracks.local'
@@ -34,11 +34,20 @@ export async function signIn(page: Page, email = DEV_EMAIL): Promise<void> {
   }
 }
 
+/**
+ * Waits for the page itself. A navigation commits its URL while the skeleton is still
+ * up, so a test that reads without retrying has to wait for the skeleton to go.
+ */
+export async function pageLanded(page: Page): Promise<void> {
+  await expect(page.locator('[data-slot=skeleton]')).toHaveCount(0)
+}
+
 /** The first AIP in the submissions table. */
 export async function openFirstAip(page: Page): Promise<void> {
   await page.goto('/aip')
   await page.getByRole('link', { name: 'Open' }).first().click()
   await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
+  await pageLanded(page)
 }
 
 /**

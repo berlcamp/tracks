@@ -45,10 +45,9 @@ export const metadata = { title: 'Dashboard · TRACKS' }
  * the city's.
  */
 export default async function DashboardPage() {
-  const session = await requireSession()
   // The demo year while demo mode is on, otherwise the latest programme. Only
   // this screen (and /budget) switches — see getLandingPeriod().
-  const period = await getLandingPeriod()
+  const [session, period] = await Promise.all([requireSession(), getLandingPeriod()])
 
   if (!period) {
     return (
@@ -508,7 +507,7 @@ function TopPpas({ deck, scoped }: { deck: PresentationDeck; scoped: boolean }) 
               {rows.map((p) => (
                 <tr key={p.ppa_id} className="border-b border-border last:border-b-0 hover:bg-muted/30">
                   <td className="max-w-md px-5 py-2.5">
-                    <Link href={routes.monitoringPpa(p.ppa_id) as never}
+                    <Link prefetch={false} href={routes.monitoringPpa(p.ppa_id) as never}
                           className="line-clamp-2 font-medium hover:underline">
                       {p.description}
                     </Link>
@@ -598,7 +597,7 @@ function SubmissionsTable({ annual, departments, year, canReview, links }: {
                 <tr key={r.id} className="border-b border-border last:border-b-0 hover:bg-muted/30">
                   <td className="px-5 py-2">
                     {r.aip ? (
-                      <Link href={routes.aip(r.aip.aip_id) as never} className="font-medium hover:underline">
+                      <Link prefetch={false} href={routes.aip(r.aip.aip_id) as never} className="font-medium hover:underline">
                         {r.code}
                       </Link>
                     ) : <span className="font-medium">{r.code}</span>}
@@ -632,7 +631,7 @@ function OfficeDocuments({ docs, year, officeName }: { docs: AipListRow[]; year:
         <ul className="grid gap-3 md:grid-cols-2">
           {docs.map((aip) => (
             <li key={aip.aip_id}>
-              <Link href={routes.aip(aip.aip_id) as never}
+              <Link prefetch={false} href={routes.aip(aip.aip_id) as never}
                     className="flex h-full items-center justify-between gap-3 rounded-lg border border-border px-4 py-3
                                transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="min-w-0">

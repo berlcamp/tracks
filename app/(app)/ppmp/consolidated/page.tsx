@@ -59,6 +59,8 @@ export default async function ConsolidatedPpmpPage({
     )
   }
 
+  const documentsRead = listAips(period.id)
+  documentsRead.catch(() => {})
   const funds = await getFundTotals(period.id)
   const fund = funds.find((f) => f.fund_id === requestedFund) ?? null
   const fundId = fund?.fund_id ?? null
@@ -73,7 +75,7 @@ export default async function ConsolidatedPpmpPage({
 
   const [plans, documents, totals] = await Promise.all([
     listPpmpTotals(period.id, { kind, fundId }),
-    listAips(period.id),
+    documentsRead,
     listPeriodPpmpTotals(period.id, kind, fundId),
   ])
   const byAip = new Map(documents.map((d) => [d.aip_id, d]))

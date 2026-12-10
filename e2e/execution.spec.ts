@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { ACCOUNTING_EMAIL, BUDGET_EMAIL, VIEWER_EMAIL, signIn } from './helpers'
+import { ACCOUNTING_EMAIL, BUDGET_EMAIL, VIEWER_EMAIL, pageLanded, signIn } from './helpers'
 
 test.describe('execution and reference data', () => {
   test.beforeEach(async ({ page }) => {
@@ -105,6 +105,7 @@ test.describe('the separation between Budget and Accounting', () => {
     await page.goto('/monitoring')
     await page.getByRole('link', { name: 'Ledger' }).first().click()
     await expect(page).toHaveURL(/\/monitoring\/[0-9a-f-]{36}/)
+    await pageLanded(page)
 
     await expect(page.getByRole('button', { name: 'Record obligation' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Record allotment' })).toHaveCount(0)

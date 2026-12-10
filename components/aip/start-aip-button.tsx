@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -36,6 +37,7 @@ export function StartAipButton({
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  useLoadingWhile(pending)
 
   const start = (kind: 'annual' | 'supplemental', fundId: string | null) =>
     startTransition(async () => {

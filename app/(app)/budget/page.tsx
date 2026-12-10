@@ -21,7 +21,10 @@ export default async function BudgetPage({
 }: {
   searchParams: Promise<{ ppa?: string }>
 }) {
-  await requireRole(['budget', 'accounting', 'planning_staff', 'planning_admin'])
+  const [, landing] = await Promise.all([
+    requireRole(['budget', 'accounting', 'planning_staff', 'planning_admin']),
+    getLandingPeriod(),
+  ])
   const { ppa } = await searchParams
   // The ledger used to be the right-hand column of this page, selected with
   // ?ppa=. Old links still work.
@@ -33,7 +36,7 @@ export default async function BudgetPage({
   // could not be reached from the screen that exists to work them. The year is
   // badged DEMO beside the heading, because this screen is also where real
   // money is recorded and a clerk has to see which programme they are in.
-  const period = await getLandingPeriod()
+  const period = landing
   if (!period) {
     return (
       <div className="rounded-lg border border-dashed border-border px-6 py-16 text-center">

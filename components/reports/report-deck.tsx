@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Presentation, Printer } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -12,7 +13,7 @@ import {
 } from '@/components/ui/select'
 import { RenderSlide } from '@/components/reports/slides'
 import {
-  SLIDES, nextSlide, prevSlide, slideGroups, slideIndex, STAGE_LABELS,
+  SLIDES, nextSlide, prevSlide, resolveSlide, slideGroups, slideIndex, STAGE_LABELS,
 } from '@/lib/reports/deck'
 import type { SlideId } from '@/lib/reports/deck'
 import type { PresentationDeck, PresentationPpaRow } from '@/lib/data/presentation'
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils'
 const ANY = '__any__'
 
 export function ReportDeck({
-  deck, portfolio, periods, funds, slideId, hasSupplementals,
+  deck, portfolio, periods, funds, slideId: initialSlide, hasSupplementals,
 }: {
   deck: PresentationDeck
   portfolio: PresentationPpaRow[]
@@ -33,9 +34,13 @@ export function ReportDeck({
   slideId: SlideId
   hasSupplementals: boolean
 }) {
+  const [pending, startTransition] = useTransition()
+  useLoadingWhile(pending)
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
+  // Every slide's figures are already here, so turning one is not a request.
+  const slideId = params.has('slide') ? resolveSlide(params.get('slide')) : initialSlide
 
   const go = useCallback((updates: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString())
@@ -43,7 +48,12 @@ export function ReportDeck({
       if (value === null) next.delete(key)
       else next.set(key, value)
     }
-    router.push(`${pathname}?${next.toString()}` as never, { scroll: false })
+    const url = `${pathname}?${next.toString()}`
+    if (Object.keys(updates).every((key) => key === 'slide')) {
+      window.history.pushState(null, '', url)
+      return
+    }
+    startTransition(() => router.push(url as never, { scroll: false }))
   }, [params, pathname, router])
 
   const forward = nextSlide(slideId)
@@ -166,10 +176,15 @@ export function ReportDeck({
                 {group.group}
               </p>
               {group.slides.map((s) => (
-                <Link
+                <a
                   key={s.id}
-                  href={`${pathname}?${withParam(params, 'slide', s.id)}` as never}
-                  scroll={false}
+                  href={`${pathname}?${withParam(params, 'slide', s.id)}`}
+                  onClick={(event) => {
+                    // A modified click still opens the slide in a new tab.
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    go({ slide: s.id })
+                  }}
                   aria-current={s.id === slideId ? 'page' : undefined}
                   className={cn(
                     'rounded-md px-2 py-1.5 text-sm',
@@ -182,7 +197,7 @@ export function ReportDeck({
                     {String(slideIndex(s.id) + 1).padStart(2, '0')}
                   </span>
                   {s.title}
-                </Link>
+                </a>
               ))}
             </div>
           ))}

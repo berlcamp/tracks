@@ -4,6 +4,7 @@
 // what the caller is allowed to see. Totals are read from the views and never
 // re-summed here.
 
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { readAllPages } from './pages'
 import type {
@@ -11,12 +12,21 @@ import type {
   PpaRowView, PpaRevision, SectorTotals, StatutoryFund, StatutoryFundTotals,
 } from '@/types/tracks'
 
-export async function getCurrentPeriod(): Promise<AipPeriod | null> {
+/**
+ * Every programme year the reader may see, latest first.
+ *
+ * Cached for one request: the shell, the picker and the page all ask which years
+ * there are, and the questions below are answered from this one read.
+ */
+export const getPeriods = cache(async (): Promise<AipPeriod[]> => {
   const supabase = await createClient()
   const { data } = await supabase
-    .from('aip_periods').select('*').order('year', { ascending: false }).limit(1)
-    .maybeSingle<AipPeriod>()
-  return data
+    .from('aip_periods').select('*').order('year', { ascending: false })
+  return (data ?? []) as AipPeriod[]
+})
+
+export async function getCurrentPeriod(): Promise<AipPeriod | null> {
+  return (await getPeriods())[0] ?? null
 }
 
 /**
@@ -27,18 +37,8 @@ export async function getCurrentPeriod(): Promise<AipPeriod | null> {
  * should land on this year's work, not on a dead end.
  */
 export async function resolvePeriod(periodId?: string): Promise<AipPeriod | null> {
-  if (!periodId) return getCurrentPeriod()
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('aip_periods').select('*').eq('id', periodId).maybeSingle<AipPeriod>()
-  return data ?? getCurrentPeriod()
-}
-
-export async function getPeriods(): Promise<AipPeriod[]> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('aip_periods').select('*').order('year', { ascending: false })
-  return (data ?? []) as AipPeriod[]
+  const periods = await getPeriods()
+  return periods.find((p) => p.id === periodId) ?? periods[0] ?? null
 }
 
 export interface AipListRow extends AipTotals {
@@ -101,6 +101,15 @@ export interface AipDetail {
 export async function getAipDetail(aipId: string): Promise<AipDetail | null> {
   const supabase = await createClient()
 
+  // The rows need nothing but the id, and they are the slow read, so they set off
+  // first. A failure in them is for the Promise.all below: an id that names no AIP
+  // is "not found", whatever the rows made of it.
+  const rowsRead = readAllPages<PpaRowView>((from, to) => supabase
+    .from('v_ppa_rows').select('*').eq('aip_id', aipId)
+    .order('id').range(from, to)
+    .returns<PpaRowView[]>())
+  rowsRead.catch(() => {})
+
   const { data: aip } = await supabase
     .from('aips').select('*').eq('id', aipId).maybeSingle<Aip>()
   if (!aip) return null
@@ -111,10 +120,7 @@ export async function getAipDetail(aipId: string): Promise<AipDetail | null> {
   ] = await Promise.all([
     supabase.from('aip_periods').select('*').eq('id', aip.period_id).maybeSingle<AipPeriod>(),
     supabase.from('departments').select('*').eq('id', aip.department_id).maybeSingle<Department>(),
-    readAllPages<PpaRowView>((from, to) => supabase
-      .from('v_ppa_rows').select('*').eq('aip_id', aipId)
-      .order('id').range(from, to)
-      .returns<PpaRowView[]>()),
+    rowsRead,
     supabase.from('v_aip_totals').select('*').eq('aip_id', aipId).maybeSingle<AipTotals>(),
     supabase.from('v_aip_totals').select('*')
       .eq('period_id', aip.period_id).eq('department_id', aip.department_id),
@@ -184,10 +190,6 @@ export async function getConsolidated(
 ): Promise<ConsolidatedView | null> {
   const supabase = await createClient()
 
-  const { data: period } = await supabase
-    .from('aip_periods').select('*').eq('id', periodId).maybeSingle<AipPeriod>()
-  if (!period) return null
-
   const { kind, fundId } = target
 
   const deptQuery = supabase.from('v_aip_totals').select('*')
@@ -197,8 +199,12 @@ export async function getConsolidated(
   const periodQuery = supabase.from('v_period_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
 
-  const [rows, { data: departmentTotals }, { data: sectorTotals }, { data: periodTotals }] =
+  const [
+    { data: period }, rows, { data: departmentTotals }, { data: sectorTotals },
+    { data: periodTotals },
+  ] =
     await Promise.all([
+      supabase.from('aip_periods').select('*').eq('id', periodId).maybeSingle<AipPeriod>(),
       // A builder keeps what it is given, so each page starts a new one.
       readAllPages<PpaRowView>((from, to) => {
         const query = supabase.from('v_ppa_rows').select('*')
@@ -212,6 +218,7 @@ export async function getConsolidated(
       (fundId ? periodQuery.eq('fund_id', fundId) : periodQuery.is('fund_id', null))
         .maybeSingle<PeriodTotals>(),
     ])
+  if (!period) return null
 
   return {
     period,
@@ -267,12 +274,7 @@ export async function getRowHistory(ppaId: string): Promise<PpaRevision[]> {
  * it built. There is no second source of truth to disagree with.
  */
 export async function getVisibleDemoPeriod(): Promise<AipPeriod | null> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('aip_periods').select('*').eq('is_demo', true)
-    .order('year', { ascending: false }).limit(1)
-    .maybeSingle<AipPeriod>()
-  return data
+  return (await getPeriods()).find((p) => p.is_demo) ?? null
 }
 
 /**

@@ -38,6 +38,12 @@ third-party.
   `v_period_totals`, `v_ppa_financials`). Nothing in TypeScript re-adds a column
   of pesos — the printed workbook and the on-screen grid cannot be allowed to
   disagree.
+- **A read policy wraps every access helper in a subquery**:
+  `using ((select tracks.is_provisioned()))`, never the bare call. STABLE does not
+  make Postgres cache it, so a bare one runs once per row (`0034`; the deck took
+  1.5s). `16_policy_cost.sql` fails on a bare one. The cost of the rule: a policy
+  must not read its own table, even through a view, or Postgres refuses it as
+  infinite recursion, which is why `ppas_delete` reads `ppa_reviews`.
 - All money is `numeric(16,2)`. Never float. Amounts are stored in **pesos**; the
   source workbook's "(In Thousand Pesos)" caption is wrong and the exporter
   prints the corrected one.
@@ -887,6 +893,17 @@ type scale match.
   order, or a row could move between pages. So every such read takes one request more
   than it has pages. A failed page throws, because the worst case is the printed AIP:
   its totals come from the views, so rows could go missing under a correct grand total.
+- **Loading.** Every section has a `loading.tsx` skeleton (`components/layout/
+  page-skeletons.tsx`), and `components/layout/loading-bar.tsx` runs the bar at the
+  top: for a clicked link, for a skeleton on screen, and for a `router.push` wrapped
+  in a transition with `useLoadingWhile(pending)`. Changing only the query string
+  shows no skeleton, so a picker that skips that hook shows nothing at all. A missing
+  document answers 200 with the not-found page, because the skeleton has already been
+  sent. A link in a table row is `prefetch={false}`, or a list prefetches every row.
+- **Reads that repeat in a request are `cache()`d** (`getSessionContext`,
+  `getPeriods`), which is per request and never across two. A page starts its
+  independent reads together. Turning a slide changes the URL with `pushState` and
+  asks the server for nothing, because every slide's figures are already there.
 - Every `<Label>` binds to its control with `htmlFor`. A label that is only text
   above a box announces nothing to a screen reader and does not focus on click.
 
@@ -895,11 +912,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 325 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 747 SQL tests against a throwaway Postgres.app database
+npm test             # 330 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 748 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 88 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 90 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

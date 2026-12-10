@@ -126,7 +126,7 @@ export function MonitoringReport({ rows }: { rows: MonitoringRow[] }) {
                         {row.physical_percent === null ? '—' : `${row.physical_percent}%`}
                       </td>
                       <td className={cn(CELL, 'whitespace-nowrap')}>
-                        <Link href={routes.monitoringPpa(row.ppa_id) as never}
+                        <Link prefetch={false} href={routes.monitoringPpa(row.ppa_id) as never}
                               className="text-sm underline underline-offset-4">
                           Ledger
                         </Link>

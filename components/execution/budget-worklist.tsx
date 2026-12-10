@@ -154,7 +154,7 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
                       </TableCell>
                       <TableCell className="align-top">
                         <Button asChild size="icon" variant="ghost">
-                          <Link href={routes.budgetPpa(row.ppa_id) as never}>
+                          <Link prefetch={false} href={routes.budgetPpa(row.ppa_id) as never}>
                             <ArrowRight className="size-4" />
                             <span className="sr-only">
                               Open the ledger for {row.description}

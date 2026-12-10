@@ -27,7 +27,8 @@ export default async function BudgetPpaPage({
   const { id } = await params
   const supabase = await createClient()
 
-  const { data: ppa } = await supabase
+  const [{ data: ppa }, ledger] = await Promise.all([
+    supabase
     .from('v_ppa_rows')
     .select('id, description, department_name, item_no, amount_total')
     .eq('id', id)
@@ -37,11 +38,11 @@ export default async function BudgetPpaPage({
       department_name: string
       item_no: number
       amount_total: number
-    }>()
+    }>(),
+    getPpaLedger(id),
+  ])
 
   if (!ppa) notFound()
-
-  const ledger = await getPpaLedger(id)
 
   return (
     <div className="flex flex-col gap-5">

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  BAC_EMAIL, BUDGET_EMAIL, DEPARTMENT_EMAIL, OTHER_DEPARTMENT_EMAIL, signIn,
+  BAC_EMAIL, BUDGET_EMAIL, DEPARTMENT_EMAIL, OTHER_DEPARTMENT_EMAIL, pageLanded, signIn,
 } from './helpers'
 
 const BANNER = 'Demo mode is on.'
@@ -45,6 +45,7 @@ async function enterDemo(page: Page, opts: { reset?: boolean } = {}): Promise<st
  * Each row is read from a fresh menu because the page revalidates under it.
  */
 async function approveEveryRow(page: Page): Promise<void> {
+  await pageLanded(page)
   const rows = await page.getByRole('button', { name: /^Actions for item \d+$/ }).count()
   expect(rows).toBeGreaterThan(0)
   for (let n = 0; n < rows; n += 1) {
@@ -805,14 +806,22 @@ test.describe('procurement plans', () => {
     await openPlan(page, periodId, HEALTH_OFFICE)
     const plan = page.url()
 
-    expect((await page.goto('/ppmp/00000000-0000-4000-8000-000000000000'))?.status()).toBe(404)
+    // The skeleton is already streaming when the plan turns out not to be there, so the
+    // response is a 200 that says "not found". What it must not do is show the plan.
+    const notFound = page.getByText('This page could not be found')
+    await page.goto('/ppmp/00000000-0000-4000-8000-000000000000')
+    await expect(notFound).toBeVisible()
 
     await page.goto('/settings')
     await page.getByRole('tab', { name: 'Demo' }).click()
     const toggle = page.getByRole('switch', { name: 'Demo mode' })
     await toggle.click()
     await expect(toggle).toHaveAttribute('data-state', 'unchecked', { timeout: 60_000 })
-    await expect.poll(async () => (await page.goto(plan))?.status(), { timeout: 30_000 }).toBe(404)
+    await expect(async () => {
+      await page.goto(plan)
+      await expect(notFound).toBeVisible({ timeout: 3_000 })
+    }).toPass({ timeout: 30_000 })
+    await expect(page.getByText(HEALTH_OFFICE)).toHaveCount(0)
   })
 
   test('an issued plan and each of its versions download as the form, and an unreadable one is 404', async ({ page }) => {

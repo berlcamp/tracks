@@ -8,6 +8,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { TracksMark } from '@/components/marketing/tracks-mark'
 import { switchOffice } from '@/app/actions/office'
@@ -32,6 +33,7 @@ export function OfficeSwitcher({ offices, currentId }: {
   const router = useRouter()
   const pathname = usePathname()
   const [pending, startTransition] = useTransition()
+  useLoadingWhile(pending)
   const current = offices.find((o) => o.departmentId === currentId) ?? offices[0]
   if (!current) return null
 

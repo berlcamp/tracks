@@ -13,10 +13,9 @@ export default async function AipListPage({
 }: {
   searchParams: Promise<{ period?: string }>
 }) {
-  const session = await requireSession()
   const { period: requestedPeriod } = await searchParams
-  const [period, periods] = await Promise.all([
-    resolvePeriod(requestedPeriod), getPeriods(),
+  const [session, period, periods] = await Promise.all([
+    requireSession(), resolvePeriod(requestedPeriod), getPeriods(),
   ])
 
   if (!period) {
@@ -30,8 +29,13 @@ export default async function AipListPage({
     )
   }
 
-  const all = await listAips(period.id)
   const departmentScoped = isDepartmentUser(session.role) && session.department
+  const isCurrentPeriod = period.id === periods[0]?.id
+  const [all, fundsToStart] = await Promise.all([
+    listAips(period.id),
+    departmentScoped && isCurrentPeriod
+      ? listStartableFunds(session.department!.id, period.id) : [],
+  ])
   const rows = departmentScoped
     ? all.filter((a) => a.department_id === session.department!.id)
     : all
@@ -43,10 +47,7 @@ export default async function AipListPage({
   const statutory = rows.filter((a) => a.fund_id)
 
   const hasAnnual = annual.some((a) => a.kind === 'annual')
-  const isCurrentPeriod = period.id === periods[0]?.id
-  const startableFunds = departmentScoped && isCurrentPeriod && hasAnnual
-    ? await listStartableFunds(session.department!.id, period.id)
-    : []
+  const startableFunds = hasAnnual ? fundsToStart : []
 
   // A department's supplementals sit under its annual AIP. They are separate
   // documents — a supplemental only adds PPAs — so they are listed, not merged.

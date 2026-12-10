@@ -74,7 +74,7 @@ export function PpmpTable({ rows, emptyMessage }: {
               </TableCell>
               <TableCell>
                 <Button asChild size="sm" variant="ghost">
-                  <Link href={routes.ppmp(row.ppmp_id) as never}>
+                  <Link prefetch={false} href={routes.ppmp(row.ppmp_id) as never}>
                     Open <ArrowRight className="size-4" />
                   </Link>
                 </Button>

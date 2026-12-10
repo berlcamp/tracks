@@ -14,13 +14,12 @@ export default async function PpmpListPage({
 }: {
   searchParams: Promise<{ period?: string }>
 }) {
-  const session = await requireSession()
   const { period: requestedPeriod } = await searchParams
   // Opens on the current programme and reaches the demo year through the
   // picker, as /aip does: a plan encoded into a year nobody will print is a
   // mistake the landing page must not make for anyone.
-  const [period, periods] = await Promise.all([
-    resolvePeriod(requestedPeriod), getPeriods(),
+  const [session, period, periods] = await Promise.all([
+    requireSession(), resolvePeriod(requestedPeriod), getPeriods(),
   ])
 
   if (!period) {

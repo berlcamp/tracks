@@ -29,11 +29,6 @@ export default async function ConsolidatedPage({
 }: {
   searchParams: Promise<{ period?: string; kind?: string; fund?: string }>
 }) {
-  const session = await requireRole([
-    'planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
-    'bac_secretariat',
-  ])
-
   const { period: requestedPeriod, kind: requestedKind, fund: requestedFund } =
     await searchParams
   // The supplementals are consolidated as their own document. They are never
@@ -41,7 +36,11 @@ export default async function ConsolidatedPage({
   // merged sheet would be a programme no office ever approved.
   const kind = requestedKind === 'supplemental' ? 'supplemental' as const : 'annual' as const
 
-  const [period, periods] = await Promise.all([
+  const [session, period, periods] = await Promise.all([
+    requireRole([
+      'planning_staff', 'planning_admin', 'budget', 'accounting', 'viewer',
+      'bac_secretariat',
+    ]),
     resolvePeriod(requestedPeriod), getPeriods(),
   ])
   if (!period) {
@@ -64,14 +63,6 @@ export default async function ConsolidatedPage({
     ? fundStandings.find((f) => f.fund_id === fundId) ?? null
     : null
 
-  const consolidated = await getConsolidated(period.id, { kind, fundId })
-  if (!consolidated) return null
-
-  const supabase = await createClient()
-  const { data: actions } = await supabase
-    .from('aip_actions').select('*').eq('period_id', period.id)
-    .order('action_date', { ascending: false })
-
   const mayFinalize = canFinalizePeriod(session.role, session.isSuperAdmin, period.status)
   // Where the printed folder is, moved from Settings: it is a fact about this
   // document, not reference data. The badge is for everyone who cannot move it.
@@ -82,10 +73,17 @@ export default async function ConsolidatedPage({
   // period because that is what finalize_aip_period() counts. Reading them off
   // the rows on screen would have the panel say "ready" over the annual
   // programme while the RPC refused over a supplemental nobody had read.
-  const [{ data: submissions }, reviewRows] = await Promise.all([
+  // Read only where the panel is shown, because it is the whole programme again.
+  const showsFinalize = mayFinalize && kind === 'annual' && !fundId
+  const supabase = await createClient()
+  const [consolidated, { data: actions }, { data: submissions }, reviewRows] = await Promise.all([
+    getConsolidated(period.id, { kind, fundId }),
+    supabase.from('aip_actions').select('*').eq('period_id', period.id)
+      .order('action_date', { ascending: false }),
     supabase.from('v_aip_totals').select('aip_id, status, kind, fund_id').eq('period_id', period.id),
-    listPlanningReviewRows(period.id),
+    showsFinalize ? listPlanningReviewRows(period.id) : [],
   ])
+  if (!consolidated) return null
   const allSubmissions =
     (submissions ?? []) as { aip_id: string; status: string; kind: string; fund_id: string | null }[]
   // Counted over the annual programme alone, because that is now exactly what
@@ -216,7 +214,7 @@ export default async function ConsolidatedPage({
         </p>
       ) : null}
 
-      {mayFinalize && kind === 'annual' && !fundId ? (
+      {showsFinalize ? (
         <>
           <FinalizePanel
             periodId={period.id}
