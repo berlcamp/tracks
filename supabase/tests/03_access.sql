@@ -38,22 +38,24 @@ select tracks_test.ok(not tracks.is_provisioned(),
 select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------
--- 2. Reads — a provisioned user sees the whole programme
+-- 2. Reads — a draft is its office's; everything else is everyone's (0035)
 -- ---------------------------------------------------------------------------
+-- Both fixture AIPs are drafts and their rows have no author on record, so the
+-- CMO reads the CMO's three and nothing of the CHO's.
 
 select tracks_test.login(:CMO_ENC::uuid);
 select tracks_test.eq(
-  (select count(*) from tracks.ppas where row_kind = 'ppa')::int, 4,
-  '2a. A department encoder can READ every department''s PPAs');
+  (select count(*) from tracks.ppas where row_kind = 'ppa')::int, 3,
+  '2a. A department encoder reads its own office''s draft, not another''s');
 select tracks_test.eq(
-  (select count(*) from tracks.v_ppa_rows where row_kind = 'ppa')::int, 4,
-  '2b. The worksheet view is readable by a department user');
+  (select count(*) from tracks.v_ppa_rows where row_kind = 'ppa')::int, 3,
+  '2b. The worksheet view follows the same rule');
 select tracks_test.logout();
 
 select tracks_test.login(:BUDGET::uuid);
 select tracks_test.eq(
-  (select count(*) from tracks.ppas where row_kind = 'ppa')::int, 4,
-  '2c. Budget reads the whole programme');
+  (select count(*) from tracks.ppas where row_kind = 'ppa')::int, 0,
+  '2c. Budget reads no office''s draft');
 select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------

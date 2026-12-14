@@ -195,8 +195,9 @@ select tracks_test.eq(
     where aip_id = :CMO_AIP::uuid and item_no = 3), 1,
   '19c. Item numbers run 1..N over the programme, ungapped');
 
--- Inserting and deleting renumber with no stored column to fix.
-select tracks_test.login(:PLAN_STAFF::uuid);
+-- Inserting and deleting renumber with no stored column to fix. As the head:
+-- the CMO's AIP is a draft, which only its own office reads (0035).
+select tracks_test.login(:CMO_HEAD::uuid);
 insert into tracks.ppas (id, aip_id, department_id, description, amount_mooe, sort_order)
 values ('90000000-0000-0000-0000-00000000000f', :CMO_AIP::uuid,
         'd0000000-0000-0000-0000-000000000001', 'Inserted between rows', 1000, 0);
@@ -258,6 +259,9 @@ select tracks_test.throws(
 insert into tracks.ppas (aip_id, department_id, description, amount_co, continues_ppa_id)
 values ('70000000-0000-0000-0000-00000000000a', 'd0000000-0000-0000-0000-000000000001',
         'Additional funding for salaries', 5000000, :PPA_1::uuid);
+-- Read as the owner: both documents are drafts, which City Planning does not
+-- read (0035).
+select tracks_test.logout();
 select tracks_test.eq(
   (select count(*)::int from tracks.ppas where continues_ppa_id = :PPA_1::uuid),
   1,
@@ -267,7 +271,6 @@ select tracks_test.eq(
   (select total_amount from tracks.v_period_totals where kind = 'annual'),
   156281581.00::numeric,
   '20f. The supplemental does NOT leak into the annual grand total');
-select tracks_test.logout();
 
 -- A supplemental only ADDS rows. It never rewrites the annual AIP's figures, so
 -- the annual submission's total is unchanged by anything a supplemental does.

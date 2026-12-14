@@ -51,6 +51,19 @@ export async function openFirstAip(page: Page): Promise<void> {
 }
 
 /**
+ * The CMO's supplemental, which the seed leaves a draft. The annual programme is
+ * seeded submitted so every reader has a programme to read (0035 makes a draft
+ * private to its office), so encoding as the office happens here.
+ */
+export async function openDraftSupplemental(page: Page): Promise<void> {
+  await page.goto('/aip')
+  await page.getByRole('row').filter({ hasText: /Supplemental No\. 1/ })
+    .getByRole('link', { name: 'Open' }).first().click()
+  await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
+  await pageLanded(page)
+}
+
+/**
  * Picks the PPA dialog's category. Every PPA row must have one before it saves;
  * a Development PPA then needs its Project Profile.
  */

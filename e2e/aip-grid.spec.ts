@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, chooseCategory, openFirstAip, signIn } from './helpers'
+import { DEPARTMENT_EMAIL, chooseCategory, openDraftSupplemental, openFirstAip, signIn } from './helpers'
 
 test.describe('the AIP grid', () => {
   test.beforeEach(async ({ page }) => {
@@ -139,8 +139,10 @@ test.describe('supplemental AIPs', () => {
 test.describe('per-row review', () => {
   test('shows the head what is still unread, and withholds Submit until it is',
     async ({ page }) => {
+      // The head reads at the department stage, which is a draft: the seeded
+      // supplemental. The annual programme is seeded submitted.
       await signIn(page, DEPARTMENT_EMAIL)
-      await openFirstAip(page)
+      await openDraftSupplemental(page)
 
       // The reading each row has had, in a column that is not on the printout.
       await expect(page.getByRole('columnheader', { name: /^Review/ })).toBeVisible()
@@ -162,7 +164,7 @@ test.describe('per-row review', () => {
 
   test('will not send a row back without saying why', async ({ page }) => {
     await signIn(page, DEPARTMENT_EMAIL)
-    await openFirstAip(page)
+    await openDraftSupplemental(page)
 
     await page.getByRole('button', { name: /^Actions for item 1$/ }).click()
     await page.getByRole('menuitem', { name: 'Return for revision' }).click()

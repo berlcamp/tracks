@@ -165,6 +165,32 @@ execution ledger all apply unchanged.
   "20%CDF" and "CDF". A row funded "20% CDF / LGU counterpart" still prints
   correctly.
 
+## A draft is private
+
+`0035`. While an AIP is a `draft`, `ppas_read` gives an encoder the rows they
+wrote and the rows with no author on record, the department head every row of
+the office, and **everybody else nothing**: other encoders, other offices, City
+Planning, Budget, Accounting, the BAC. Submitted, returned and accepted
+documents are read by everyone provisioned, as before. The test is the AIP's
+*current* status, so a reopened AIP is private again until it is resubmitted.
+
+- **The office is the one the request acts as** (0020): an author working as
+  another office does not read their own draft rows.
+- **Totals follow the rows.** The views are `security_invoker`, so an encoder's
+  draft total and item numbers are over their own rows, and the Consolidated AIP,
+  the dashboard and the deck leave every unsubmitted draft out. The document row
+  in `aips` is still readable to everyone, which is how the finalise panel counts
+  who has not submitted.
+- **The workflow is untouched.** The RPCs are security definer and see every row:
+  `submit_aip` still counts the rows the encoder cannot see, `insert_ppa_row`
+  still shifts them. `can_edit_ppa` still allows City Planning at `draft`; RLS
+  simply gives it no row to edit, and the screen offers no Add on a draft it
+  cannot read (`draftReading()` in `lib/auth/permissions.ts`, which also says on
+  screen why rows are missing). `ppa_reviews` and `ppa_revisions` are not
+  filtered.
+- The per-viewer facts come from `hidden_draft_aip_ids()`, wrapped in a subquery
+  like every other helper. `17_private_drafts.sql` covers it.
+
 ## An encoder owns what they wrote
 A department can have several encoders, and one person can hold several
 departments (see "One person, several offices"). Each may edit and delete only
@@ -172,7 +198,8 @@ the rows they authored; the **head may edit and delete any row in their own offi
 they sign for the whole submission. City Planning is unchanged.
 
 Inserting is not editing: an encoder may still add a row above or below anyone
-else's. Only Edit and Delete turn on authorship.
+else's. Only Edit and Delete turn on authorship — and, in a draft, reading (see
+"A draft is private").
 
 `ppas.created_by` is null on everything seeded or folded in by `0012`, so a row
 with **no author on record is open to any encoder of its department** — enforcing
@@ -912,8 +939,8 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 330 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 748 SQL tests against a throwaway Postgres.app database
+npm test             # 334 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 767 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
 npm run test:e2e     # 90 Playwright tests against the local stack (2 skip themselves on a fresh stack)

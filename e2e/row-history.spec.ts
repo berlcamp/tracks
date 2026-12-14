@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { BUDGET_EMAIL, signIn } from './helpers'
+import { BUDGET_EMAIL, chooseCategory, signIn } from './helpers'
 
 /**
  * City Planning corrects a line where it reads it — on the consolidated
@@ -29,6 +29,9 @@ test.describe('editing the consolidated programme', () => {
     await expect(dialog).toBeVisible()
     const amount = `${7_000_000 + (Date.now() % 1000)}`
     await dialog.getByLabel(/^MOOE/).fill(amount)
+    // The seeded rows predate the category, and a row gets one the first time
+    // anybody saves it.
+    await chooseCategory(page, 'MOOE')
     await dialog.getByRole('button', { name: /Save/ }).click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
 
@@ -40,7 +43,10 @@ test.describe('editing the consolidated programme', () => {
     await page.getByRole('menuitem', { name: 'History' }).click()
 
     const history = page.getByRole('dialog')
-    await expect(history.getByText('Changed MOOE (9)')).toBeVisible({ timeout: 30_000 })
+    // The same save set the category the seeded row lacked, so the entry reads
+    // "Changed 2 fields"; the MOOE change is one of them.
+    await expect(history.getByRole('term').filter({ hasText: 'MOOE (9)' }).first())
+      .toBeVisible({ timeout: 30_000 })
     await expect(history.getByText('Sonia Staff')).toBeVisible()
     await expect(history.getByText('City Planning Sector Officer').first()).toBeVisible()
   })

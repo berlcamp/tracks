@@ -21,7 +21,7 @@ import { deletePpa } from '@/app/actions/ppa'
 import { moneyTotal } from '@/lib/format'
 import {
   AIP_STATUS_LABELS, canAccept, canDeleteRow, canEditPpa, canModifyStructure,
-  canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, lockOf, reviewStage,
+  canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, draftReading, lockOf, reviewStage,
   type EditContext,
 } from '@/lib/auth/permissions'
 import { routes } from '@/lib/routes'
@@ -66,7 +66,10 @@ export function AipWorkspace({
   const programmeRows = rows.filter((row) => row.row_kind === 'ppa')
   const unread = programmeRows.filter((row) => row.review_status !== 'approved').length
   const stage = reviewStage(aip.status)
-  const mayAdd = canModifyStructure(ctx)
+  const reading = draftReading(ctx)
+  // City Planning may still insert into a draft as far as the database goes, but
+  // a row added to a document it cannot read would vanish from its own screen.
+  const mayAdd = canModifyStructure(ctx) && reading !== 'none'
   const mayReview = canReviewPpa(ctx)
   const maySubmit = canSubmit(ctx, openReturns, unread)
   const mayAccept = canAccept(ctx, openReturns, unread)
@@ -193,6 +196,25 @@ export function AipWorkspace({
           <p className="mt-1 text-muted-foreground">
             A Development PPA cannot be approved, and this AIP cannot be submitted, until
             its profile is complete. Open it from the row&apos;s menu.
+          </p>
+        </div>
+      ) : null}
+
+      {reading === 'own' || reading === 'office' || reading === 'none' ? (
+        <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+          <p className="font-medium">
+            {reading === 'none'
+              ? `${department.code} has not submitted this document yet.`
+              : reading === 'own'
+                ? 'You see only the rows you encoded.'
+                : 'This draft is private to your office.'}
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            {reading === 'none'
+              ? 'A draft is private to the office that is writing it. Its rows appear here once the department head submits it.'
+              : reading === 'own'
+                ? 'While this AIP is a draft, each encoder sees their own rows, plus any with no author on record. Item numbers and totals count only those. Your department head sees every row, and City Planning sees them once the head submits.'
+                : 'Each encoder sees only the rows they wrote. You see every row, and City Planning sees them once you submit.'}
           </p>
         </div>
       ) : null}

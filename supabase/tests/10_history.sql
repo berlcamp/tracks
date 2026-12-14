@@ -112,6 +112,10 @@ select tracks_test.login(:CMO_HEAD::uuid);
 select tracks.review_ppa(:'trail_ppa'::uuid, 'approved', 'Checked against the PPMP.');
 select tracks_test.logout();
 
+-- Submitted, as the comment below says: a draft is its own office's alone
+-- (0035), so City Planning reaches the row only once the office sends it.
+update tracks.aips set status = 'submitted' where id = :CMO_AIP::uuid;
+
 -- Approved and submitted: frozen to the office that wrote it, open to City
 -- Planning. This is exactly the row the consolidated view offers for editing.
 select tracks_test.login(:CMO_ENC::uuid);

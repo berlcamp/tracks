@@ -253,7 +253,10 @@ select tracks_test.eq(
   (select id from tracks.aip_periods where is_demo), :'demo_period'::uuid,
   '77e. The demo year keeps its id across a reset');
 
--- The negative claim, which is the one that matters.
+-- The negative claim, which is the one that matters. Counted as the owner, as
+-- the baseline was: the real offices' drafts are not City Planning's to read
+-- (0035), so a count taken through its eyes would leave them out.
+select tracks_test.logout();
 select tracks_test.eq(
   (select count(*) from tracks.aips a
     join tracks.aip_periods p on p.id = a.period_id where not p.is_demo),
@@ -271,7 +274,6 @@ select tracks_test.eq(
     join tracks.aip_periods p on p.id = a.period_id where not p.is_demo),
   (select pesos from demo_baseline),
   '77h. And not one real peso moved');
-select tracks_test.logout();
 
 
 -- ---------------------------------------------------------------------------

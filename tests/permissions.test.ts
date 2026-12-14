@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canDeleteRow, canEditPpa, canFinalizePeriod, canModifyStructure, canReviewPpa,
   canAccept, canManageDemo, canReopen, canSeeReviewColumn, canSetPeriodStatus,
-  canSubmit, contextForRow, lockOf, ownsRow, reviewStage, ROLE_LABELS,
+  canSubmit, contextForRow, draftReading, lockOf, ownsRow, reviewStage, ROLE_LABELS,
   type EditContext, type RowLock, type Viewer,
 } from '@/lib/auth/permissions'
 
@@ -39,6 +39,32 @@ describe('reviewStage', () => {
     expect(reviewStage('submitted')).toBe('planning')
     expect(reviewStage('returned')).toBe('planning')
     expect(reviewStage('accepted')).toBe('planning')
+  })
+})
+
+describe('draftReading', () => {
+  // Counterparts in 17_private_drafts.sql (H1, H2, H3).
+  it('gives an encoder their own rows of their office\'s draft', () => {
+    expect(draftReading(ctx())).toBe('own')
+  })
+
+  it('gives the head every row of their office\'s draft', () => {
+    expect(draftReading(ctx({ role: 'dept_head' }))).toBe('office')
+  })
+
+  it('gives another office, City Planning and Budget nothing of a draft', () => {
+    expect(draftReading(ctx({ role: 'dept_head', departmentId: 'dep-cho' }))).toBe('none')
+    expect(draftReading(ctx({ role: 'planning_admin', departmentId: null }))).toBe('none')
+    expect(draftReading(ctx({ role: 'planning_staff', departmentId: null }))).toBe('none')
+    expect(draftReading(ctx({ role: 'budget', departmentId: null }))).toBe('none')
+    expect(draftReading(ctx({ role: null, isSuperAdmin: true, departmentId: null }))).toBe('none')
+  })
+
+  it('gives everyone everything once the document leaves draft', () => {
+    for (const aipStatus of ['submitted', 'returned', 'accepted'] as const) {
+      expect(draftReading(ctx({ aipStatus }))).toBe('all')
+      expect(draftReading(ctx({ aipStatus, role: 'budget', departmentId: null }))).toBe('all')
+    }
   })
 })
 

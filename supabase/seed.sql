@@ -74,12 +74,19 @@ on conflict (year) do nothing;
 -- One department AIP with real rows, so the grid, the totals and the export
 -- have something to render on a fresh database. The first row is a column-C
 -- heading: a caption carrying its text and nothing else.
+--
+-- SUBMITTED, not draft: a draft is private to its office (0035), so a draft
+-- here would leave City Planning, Budget and Accounting a blank consolidated
+-- programme, monitoring report and worklist. Submitted is City Planning's
+-- reading stage, where everyone reads it and City Planning can still edit and
+-- insert. The office's own encoding is shown on the supplemental below, which
+-- stays a draft.
 -- ---------------------------------------------------------------------------
 
 with per as (select id from tracks.aip_periods where year = 2027),
      dep as (select id from tracks.departments where code = 'CMO')
-insert into tracks.aips (period_id, department_id, kind, status)
-select per.id, dep.id, 'annual', 'draft' from per, dep
+insert into tracks.aips (period_id, department_id, kind, status, submitted_at)
+select per.id, dep.id, 'annual', 'submitted', now() from per, dep
 on conflict do nothing;
 
 with a as (

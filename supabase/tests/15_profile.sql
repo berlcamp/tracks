@@ -168,8 +168,8 @@ select tracks_test.logout();
 select tracks_test.login(:CHO_HEAD::uuid);
 select tracks_test.raises(
   format('select tracks.save_ppa_profile(%L, ''{"outcomes":"x"}''::jsonb, ''[]''::jsonb)', :F_DEV2),
-  '42501', 'locked',
-  'F4i. Another office cannot write this office''s profile');
+  'P0002', 'not found',
+  'F4i. Another office cannot write this office''s profile: in a draft it cannot even find the row (0035)');
 select tracks_test.throws(
   format($$insert into tracks.ppa_profile_components (ppa_id, component, amount_year1)
            values (%L, 'Walls', 1)$$, :F_DEV2),
@@ -214,11 +214,10 @@ select tracks_test.login(:CMO_HEAD::uuid);
 select tracks.review_ppa(:F_DEV2::uuid, 'approved');
 select tracks_test.logout();
 
--- City Planning may edit an approved row at any status; here it empties the
--- profile after the head signed it.
-select tracks_test.login(:PLAN_STAFF::uuid);
+-- The profile is emptied after the head signed it. City Planning can do that
+-- once it can read the row, which in a draft it cannot (0035); emptied here as
+-- the owner, because the guard under test is on the AIP, not on who emptied it.
 update tracks.ppas set profile_readiness = null where id = :F_DEV2::uuid;
-select tracks_test.logout();
 
 select tracks_test.login(:CMO_HEAD::uuid);
 select tracks_test.raises(
@@ -227,9 +226,7 @@ select tracks_test.raises(
   'F6a. Submitting is refused while a Development PPA''s profile is incomplete, by item no.');
 select tracks_test.logout();
 
-select tracks_test.login(:PLAN_STAFF::uuid);
 update tracks.ppas set profile_readiness = 'Lot donated' where id = :F_DEV2::uuid;
-select tracks_test.logout();
 select tracks_test.login(:CMO_HEAD::uuid);
 select tracks.submit_aip(:F_AIP::uuid);
 select tracks_test.logout();

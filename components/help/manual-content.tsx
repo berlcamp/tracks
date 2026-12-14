@@ -406,6 +406,13 @@ export function ManualContent() {
         </Callout>
         <P>Rows may be added only while the document is a <Ui>Draft</Ui>. Once it is submitted or
           returned, no rows can be added.</P>
+        <Callout kind="note" title="A draft is private">
+          <p>While an AIP is a draft, an encoder sees only the rows they wrote (and rows with no
+            author on record), and the item numbers and totals they see count only those. The
+            department head sees every row of the office. Nobody else, City Planning included,
+            sees any row until the head submits it. A document City Planning reopens is a draft
+            again, and private again until it is resubmitted.</p>
+        </Callout>
       </ManualSection>
 
       <ManualSection id="aip-fields" title="Filling in a PPA" audience={[DEPT, HEAD]}>
@@ -1088,6 +1095,11 @@ export function ManualContent() {
               <li>The programme has gone to the LDC — nobody edits after that.</li>
               <li>You are working as a different office — check the header.</li>
             </Bullets>
+          </Faq>
+          <Faq q="Rows are missing from a draft.">
+            <p>A draft is private. An encoder sees only the rows they wrote, and City Planning, Budget
+              and the other offices see none until the department head submits it. The head sees
+              every row.</p>
           </Faq>
           <Faq q="“Submit to Planning Office” is unavailable.">
             <p>Every row has to be approved by the head first, and every Development PPA needs a

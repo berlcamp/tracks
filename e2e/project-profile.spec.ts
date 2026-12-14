@@ -1,24 +1,25 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, chooseCategory, openFirstAip, signIn } from './helpers'
+import { DEPARTMENT_EMAIL, chooseCategory, openDraftSupplemental, signIn } from './helpers'
 
 /**
  * A Development PPA and its Project Profile, as the department head meets
  * them: the row cannot be approved until the profile is complete, and the
  * screen says so before the database has to.
  *
- * Needs the CMO's AIP in draft. On a stack where it has been submitted the
- * head cannot add a row, and the test skips itself rather than fail on state.
+ * Needs a CMO document in draft: the seeded supplemental. On a stack where it
+ * has been submitted the head cannot add a row, and the test skips itself
+ * rather than fail on state.
  */
 test('a Development PPA cannot be approved until its Project Profile is complete',
   async ({ page }) => {
     await signIn(page, DEPARTMENT_EMAIL)
-    await openFirstAip(page)
+    await openDraftSupplemental(page)
 
     const first = page.getByRole('button', { name: /^Actions for item 1$/ })
-    test.skip(await first.count() === 0, 'the CMO AIP has no rows to add beside')
+    test.skip(await first.count() === 0, 'the CMO supplemental has no rows to add beside')
     await first.click()
     const addBelow = page.getByRole('menuitem', { name: 'Add row below' })
-    test.skip(await addBelow.count() === 0, 'the CMO AIP is not a draft')
+    test.skip(await addBelow.count() === 0, 'the CMO supplemental is not a draft')
     await addBelow.click()
 
     const description = `E2E development PPA ${Date.now()}`

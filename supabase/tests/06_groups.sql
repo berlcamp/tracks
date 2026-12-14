@@ -38,7 +38,8 @@ select tracks_test.eq(
   (select ppa_count::int from tracks.v_aip_totals where aip_id = :CMO_AIP::uuid), 3,
   '23e. The Items count on screen excludes headings');
 
-select tracks_test.login(:PLAN_STAFF::uuid);
+-- As the head: the AIP is a draft, which only its own office reads (0035).
+select tracks_test.login(:CMO_HEAD::uuid);
 select tracks_test.throws(
   format('update tracks.ppas set amount_ps = 5000000 where id = %L', :H_ADMIN),
   '23f. A heading cannot be given money');

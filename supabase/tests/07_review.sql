@@ -349,17 +349,22 @@ select tracks_test.eq(
   2500.00::numeric,
   '33b. An encoder can correct their own row');
 
+-- In a draft the other encoder's row is not even readable (0035), so the
+-- checks below read as the owner, after the attempt.
+select tracks_test.eq(
+  (select count(*)::int from tracks.ppas where description = 'First encoder''s row'), 0,
+  '33h. In a draft, an encoder does not read another encoder''s row');
+
 update tracks.ppas set amount_mooe = 9999 where description = 'First encoder''s row';
+delete from tracks.ppas where description = 'First encoder''s row';
+select tracks_test.logout();
 select tracks_test.eq(
   (select amount_mooe from tracks.ppas where description = 'First encoder''s row'),
   1000.00::numeric,
   '33c. But not another encoder''s, even in the same office');
-
-delete from tracks.ppas where description = 'First encoder''s row';
 select tracks_test.eq(
   (select count(*)::int from tracks.ppas where description = 'First encoder''s row'), 1,
   '33d. Nor delete it');
-select tracks_test.logout();
 
 -- The head answers for the office, so nothing in it is closed to them.
 select tracks_test.login(:CMO_HEAD::uuid);
@@ -381,11 +386,11 @@ select tracks_test.logout();
 
 select tracks_test.login(:CHO_HEAD::uuid);
 update tracks.ppas set amount_mooe = 1 where description = 'First encoder''s row';
+select tracks_test.logout();
 select tracks_test.eq(
   (select amount_mooe from tracks.ppas where description = 'First encoder''s row'),
   1500.00::numeric,
   '33g. And another office reaches none of it');
-select tracks_test.logout();
 
 delete from tracks.ppas where description in
   ('First encoder''s row', 'Second encoder''s row');

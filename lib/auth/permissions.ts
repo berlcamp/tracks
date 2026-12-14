@@ -143,6 +143,25 @@ export function canDeleteRow(ctx: EditContext, row: RowLock): boolean {
 }
 
 /** Mirrors tracks.can_modify_aip_structure(): adding or removing a row. */
+/**
+ * Mirrors ppas_read (0035): how much of a document's rows this viewer reads.
+ * Not the enforcement, which is RLS: it decides what the screen says about the
+ * rows it was not given.
+ *
+ *   'all'     the document is not a draft, so everyone provisioned reads it
+ *   'office'  the head of the office, in its draft: every row
+ *   'own'     anyone else working as the office, in its draft: the rows they
+ *             wrote, and the rows with no author on record
+ *   'none'    anyone else, in a draft: no row at all
+ */
+export type DraftReading = 'all' | 'office' | 'own' | 'none'
+
+export function draftReading(ctx: EditContext): DraftReading {
+  if (ctx.aipStatus !== 'draft') return 'all'
+  if (!isDepartmentUser(ctx.role) || ctx.departmentId !== ctx.aipDepartmentId) return 'none'
+  return ctx.role === 'dept_head' ? 'office' : 'own'
+}
+
 export function canModifyStructure(ctx: EditContext): boolean {
   if (!EDITABLE_PERIODS.includes(ctx.periodStatus)) return false
   if (isPlanning(ctx.role, ctx.isSuperAdmin)) return true

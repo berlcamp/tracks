@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, openFirstAip, signIn, chooseCategory } from './helpers'
+import { DEPARTMENT_EMAIL, openDraftSupplemental, openFirstAip, signIn, chooseCategory } from './helpers'
 
 /**
  * One person, two offices: an encoder in the CMO and the head of the CHO.
@@ -49,8 +49,8 @@ test.describe('a person with two offices', () => {
   })
 
   test('a tab left on the old office is told why its save was refused', async ({ page, context }) => {
-    // Tab A opens the CMO's AIP while working as the CMO…
-    await openFirstAip(page)
+    // Tab A opens a CMO draft while working as the CMO…
+    await openDraftSupplemental(page)
     const aipUrl = page.url()
 
     // …tab B switches to the CHO…

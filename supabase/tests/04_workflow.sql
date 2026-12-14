@@ -215,9 +215,8 @@ select tracks_test.eq(
 select tracks.set_period_status('60000000-0000-0000-0000-000000000001'::uuid, 'open');
 select tracks_test.logout();
 
--- Leave the fixture as we found it for the money suite.
-select tracks_test.login(:PLAN_STAFF::uuid);
+-- Leave the fixture as we found it for the money suite. As the owner: the AIP
+-- was reopened to a draft, and a draft is no longer City Planning's to read (0035).
 update tracks.ppas set amount_mooe = 7000000 where id = :PPA_2::uuid;
 update tracks.ppas set amount_ps = 86222053 where id = :PPA_1::uuid;
-select tracks_test.logout();
 delete from tracks.aips where id = '70000000-0000-0000-0000-000000000009';
