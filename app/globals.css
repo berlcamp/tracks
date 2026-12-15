@@ -11,11 +11,12 @@
      They are deliberately NOT named --font-sans: `--font-sans: var(--font-sans)`
      is a self-reference, it resolves to nothing, and the browser falls back to
      its default serif — that is the Times New Roman this app used to render. */
-  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system,
+  --font-sans: var(--font-inter-peso), var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-figure: var(--font-inter-peso), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular,
     "SF Mono", Menlo, Consolas, monospace;
-  --font-heading: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-inter-peso), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -196,6 +197,17 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+
+  /* `tabular-nums` IS the figure style: every amount, rate and count asks for it,
+     and the UI face has no equal-width digits to give. A table cell is set a step
+     down, because nine digits fill a column that a word does not. The deck sizes
+     its own cells for a projector. */
+  .tabular-nums {
+    font-family: var(--font-figure);
+  }
+  td.tabular-nums:not(.deck-slide *) {
+    font-size: 0.9em;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -247,7 +259,10 @@
   body {
     background: #fff !important;
     color: #000 !important;
-    font-family: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-inter-peso), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+  [data-centavos] {
+    opacity: 1 !important;
   }
 }
 

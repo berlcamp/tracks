@@ -44,7 +44,7 @@ export function PeriodsPanel({ periods }: { periods: AipPeriod[] }) {
             <TableCell className="font-medium tabular-nums">{period.year}</TableCell>
             <TableCell>{period.title}</TableCell>
             <TableCell>{period.draft_label ?? '—'}</TableCell>
-            <TableCell className="font-mono tabular-nums">
+            <TableCell className="tabular-nums">
               {period.nta_amount === null ? '—' : moneyTotal(period.nta_amount)}
             </TableCell>
             <TableCell>{PERIOD_STATUS_LABELS[period.status]}</TableCell>

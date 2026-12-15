@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -18,7 +19,6 @@ import {
 } from '@/components/ui/table'
 import { linkEnactment, recordAdjustment, recordEnactment } from '@/app/actions/ppmp'
 import { PPMP_STATUS_LABELS } from '@/lib/auth/permissions'
-import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import type {
   BudgetEnactment, EnactablePpa, PpaBudgetAdjustment, PpmpStage, PpmpStatus,
@@ -158,7 +158,7 @@ function AdjustmentList({ selected, adjustments, ppas }: {
                   <TableCell>
                     {ppa ? `${ppa.ref_code ?? ''} ${ppa.description}`.trim() : 'A PPA no longer approved'}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{moneyTotal(a.enacted_limit)}</TableCell>
+                  <TableCell className="text-right tabular-nums"><Amount value={a.enacted_limit} /></TableCell>
                   <TableCell>{a.reason}</TableCell>
                 </TableRow>
               )
@@ -245,11 +245,11 @@ function PpaRow({ ppa, enactment, open, onOpen, onClose }: {
         <TableCell>{ppa.department_name}</TableCell>
         <TableCell className="font-mono text-xs">{ppa.ref_code ?? '—'}</TableCell>
         <TableCell>{ppa.description}</TableCell>
-        <TableCell className="text-right tabular-nums">{moneyTotal(ppa.aip_limit)}</TableCell>
+        <TableCell className="text-right tabular-nums"><Amount value={ppa.aip_limit} /></TableCell>
         <TableCell className="text-right tabular-nums">
           {ppa.current_limit === null ? '—' : (
             <span className="flex flex-col items-end">
-              <span>{moneyTotal(ppa.current_limit)}</span>
+              <span><Amount value={ppa.current_limit} /></span>
               <span className="text-xs text-muted-foreground">{ppa.current_ordinance_no}</span>
             </span>
           )}

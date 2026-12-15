@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -6,7 +7,6 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { PPMP_STATUS_LABELS } from '@/lib/auth/permissions'
-import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import type { PpmpStage, PpmpTotals } from '@/types/tracks'
 
@@ -66,7 +66,7 @@ export function PpmpTable({ rows, emptyMessage }: {
                 </Badge>
               </TableCell>
               <TableCell className="text-right tabular-nums">{row.line_count}</TableCell>
-              <TableCell className="text-right tabular-nums">{moneyTotal(row.total)}</TableCell>
+              <TableCell className="text-right tabular-nums"><Amount value={row.total} /></TableCell>
               <TableCell className="text-right tabular-nums">
                 {row.over_limit_count > 0 ? (
                   <Badge variant="destructive">{row.over_limit_count}</Badge>

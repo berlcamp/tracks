@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { useMemo, useState } from 'react'
 import {
   AlertTriangle, ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, ChevronDown,
@@ -21,7 +22,7 @@ import { REVIEW_STATUS_LABELS } from '@/lib/auth/permissions'
 import {
   CATEGORIES, CATEGORY_LABELS, CATEGORY_SHORT, profileStanding, type CategoryFilter,
 } from '@/lib/aip/profile'
-import { money, moneyTotal, schedule } from '@/lib/format'
+import { schedule } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { PpaRowView, ReviewDecision } from '@/types/tracks'
 
@@ -366,12 +367,12 @@ export function AipGrid({
                       <td className={cn(CELL, 'whitespace-nowrap')}>{schedule(row.end_date)}</td>
                       <td className={cn(CELL, 'text-muted-foreground')}>{row.expected_output ?? ''}</td>
                       <td className={cn(CELL, 'text-center')}>{row.funding_source ?? ''}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{money(row.amount_ps)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{money(row.amount_mooe)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{money(row.amount_fe)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{money(row.amount_co)}</td>
-                      <td className={cn(CELL, 'text-right font-mono font-medium tabular-nums')}>
-                        {moneyTotal(row.amount_total)}
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={row.amount_ps} blankZero /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={row.amount_mooe} blankZero /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={row.amount_fe} blankZero /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={row.amount_co} blankZero /></td>
+                      <td className={cn(CELL, 'text-right font-medium tabular-nums')}>
+                        <Amount value={row.amount_total} />
                       </td>
                     </tr>
                   )
@@ -383,7 +384,7 @@ export function AipGrid({
                     <tr key={entry.key}
                         className={cn(
                           'font-semibold',
-                          isSector ? 'bg-[#76923c] text-white' : 'bg-[#d6e3bc] text-neutral-900',
+                          isSector ? 'bg-[#76923c] text-white [&_[data-centavos]]:opacity-100' : 'bg-[#d6e3bc] text-neutral-900',
                         )}>
                       {interactive ? <td className={cn(CELL, 'w-10')} /> : null}
                       {showReviewColumn ? <td className={cn(CELL, 'w-28')} /> : null}
@@ -395,11 +396,11 @@ export function AipGrid({
                           <span className="ml-2 font-normal opacity-80">(filtered rows only)</span>
                         ) : null}
                       </td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{moneyTotal(entry.totals.ps)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{moneyTotal(entry.totals.mooe)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{moneyTotal(entry.totals.fe)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{moneyTotal(entry.totals.co)}</td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{moneyTotal(entry.totals.total)}</td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={entry.totals.ps} /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={entry.totals.mooe} /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={entry.totals.fe} /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={entry.totals.co} /></td>
+                      <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={entry.totals.total} /></td>
                     </tr>
                   )
                 }

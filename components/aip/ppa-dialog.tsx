@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,6 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { createPpa, updatePpa } from '@/app/actions/ppa'
-import { moneyTotal } from '@/lib/format'
 import { CATEGORIES, CATEGORY_LABELS } from '@/lib/aip/profile'
 import type { PpaCategory, PpaRowKind, PpaRowView, Sector } from '@/types/tracks'
 import type { RowPlacement } from './aip-grid'
@@ -320,24 +320,24 @@ function PpaForm({
             <legend className="px-1.5 text-sm font-medium">Amount, in pesos</legend>
             <Field label="Personal Services" htmlFor="ppa-ps" hint="(8)">
               <Input id="ppa-ps" inputMode="decimal" value={form.amountPs} onChange={set('amountPs')}
-                     className="text-right font-mono" placeholder="0.00" />
+                     className="text-right tabular-nums" placeholder="0.00" />
             </Field>
             <Field label="MOOE" htmlFor="ppa-mooe" hint="(9)">
               <Input id="ppa-mooe" inputMode="decimal" value={form.amountMooe} onChange={set('amountMooe')}
-                     className="text-right font-mono" placeholder="0.00" />
+                     className="text-right tabular-nums" placeholder="0.00" />
             </Field>
             <Field label="Financial Expenses" htmlFor="ppa-fe" hint="(10)">
               <Input id="ppa-fe" inputMode="decimal" value={form.amountFe} onChange={set('amountFe')}
-                     className="text-right font-mono" placeholder="0.00" />
+                     className="text-right tabular-nums" placeholder="0.00" />
             </Field>
             <Field label="Capital Outlay" htmlFor="ppa-co" hint="(11)">
               <Input id="ppa-co" inputMode="decimal" value={form.amountCo} onChange={set('amountCo')}
-                     className="text-right font-mono" placeholder="0.00" />
+                     className="text-right tabular-nums" placeholder="0.00" />
             </Field>
             <div className="sm:col-span-4 flex items-baseline justify-end gap-3 border-t border-border pt-3">
               <span className="text-sm text-muted-foreground">Total, column (12)</span>
-              <span className="font-mono text-lg font-semibold tabular-nums">
-                {moneyTotal(total)}
+              <span className="text-lg font-semibold tabular-nums">
+                <Amount value={total} />
               </span>
             </div>
           </fieldset>

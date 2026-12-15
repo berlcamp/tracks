@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import Link from 'next/link'
 import {
   AlertTriangle, ArrowRight, Banknote, Building2, ClipboardCheck, FileSpreadsheet, FileWarning,
@@ -159,7 +160,7 @@ export default async function DashboardPage() {
                 ) : (
                   <>
                     Physical progress{' '}
-                    <span className="font-mono font-medium text-foreground tabular-nums">
+                    <span className="font-medium text-foreground tabular-nums">
                       {percent(deck.execution.physical_weighted_pct)}
                     </span>
                     , weighted by amount over the {count(deck.execution.physical_reported_count)} of{' '}
@@ -205,13 +206,13 @@ export default async function DashboardPage() {
               <dl className="mt-auto grid grid-cols-2 gap-3 border-t border-border pt-3 text-xs">
                 <div>
                   <dt className="text-muted-foreground">New PPAs</dt>
-                  <dd className="font-mono font-medium tabular-nums">
+                  <dd className="font-medium tabular-nums">
                     {count(deck.overview.new_count)} · {compactPeso(deck.overview.new_amount)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Continuing</dt>
-                  <dd className="font-mono font-medium tabular-nums">
+                  <dd className="font-medium tabular-nums">
                     {count(deck.overview.continuing_count)} · {compactPeso(deck.overview.continuing_amount)}
                   </dd>
                 </div>
@@ -397,7 +398,7 @@ function SeriesKey({ colour, label, value }: { colour: string; label: string; va
     <li className="flex items-center gap-2 text-sm">
       <span aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: colour, height: 3 }} />
       <span className="text-muted-foreground">{label}</span>
-      <span className="font-mono font-semibold tabular-nums" title={moneyTotal(value)}>{compactPeso(value)}</span>
+      <span className="font-semibold tabular-nums" title={moneyTotal(value)}>{compactPeso(value)}</span>
     </li>
   )
 }
@@ -416,14 +417,14 @@ function MonthTable({ deck }: { deck: PresentationDeck }) {
             <th scope="col" className="px-3 py-2 text-right font-medium">Disbursed to date</th>
           </tr>
         </thead>
-        <tbody className="font-mono tabular-nums">
+        <tbody className="tabular-nums">
           {deck.monthly.map((m) => (
             <tr key={m.month} className="border-t border-border">
               <th scope="row" className="px-3 py-1.5 text-left font-sans font-normal">{m.label}</th>
-              <td className="px-3 py-1.5 text-right">{moneyTotal(m.obligated)}</td>
-              <td className="px-3 py-1.5 text-right">{moneyTotal(m.disbursed)}</td>
-              <td className="px-3 py-1.5 text-right">{moneyTotal(m.obligated_cumulative)}</td>
-              <td className="px-3 py-1.5 text-right">{moneyTotal(m.disbursed_cumulative)}</td>
+              <td className="px-3 py-1.5 text-right"><Amount value={m.obligated} /></td>
+              <td className="px-3 py-1.5 text-right"><Amount value={m.disbursed} /></td>
+              <td className="px-3 py-1.5 text-right"><Amount value={m.obligated_cumulative} /></td>
+              <td className="px-3 py-1.5 text-right"><Amount value={m.disbursed_cumulative} /></td>
             </tr>
           ))}
         </tbody>
@@ -510,11 +511,11 @@ function TopPpas({ deck, scoped }: { deck: PresentationDeck; scoped: boolean }) 
                   <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
                     {STAGE_SHORT[p.workflow_stage] ?? p.workflow_stage}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums"
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums"
                       title={moneyTotal(p.amount_total)}>
                     {compactPeso(p.amount_total)}
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 text-right font-mono tabular-nums">
+                  <td className="whitespace-nowrap px-5 py-2.5 text-right tabular-nums">
                     {percent(p.obligation_rate)}
                   </td>
                 </tr>
@@ -596,12 +597,12 @@ function SubmissionsTable({ annual, departments, year, canReview, links }: {
                     <span className="ml-2 text-muted-foreground">{r.name}</span>
                   </td>
                   <td className="px-3 py-2"><StatusPill status={r.aip?.status ?? null} /></td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{r.aip ? count(r.aip.ppa_count) : '—'}</td>
-                  <td className={cn('px-3 py-2 text-right font-mono tabular-nums',
+                  <td className="px-3 py-2 text-right tabular-nums">{r.aip ? count(r.aip.ppa_count) : '—'}</td>
+                  <td className={cn('px-3 py-2 text-right tabular-nums',
                     (r.aip?.open_returns ?? 0) > 0 && 'font-semibold text-warning-foreground dark:text-warning')}>
                     {r.aip ? count(r.aip.open_returns) : '—'}
                   </td>
-                  <td className="px-5 py-2 text-right font-mono tabular-nums" title={r.aip ? moneyTotal(r.aip.total_amount) : undefined}>
+                  <td className="px-5 py-2 text-right tabular-nums" title={r.aip ? moneyTotal(r.aip.total_amount) : undefined}>
                     {r.aip ? compactPeso(r.aip.total_amount) : '—'}
                   </td>
                 </tr>
@@ -636,7 +637,7 @@ function OfficeDocuments({ docs, year, officeName }: { docs: AipListRow[]; year:
                   </span>
                   <span className="block text-sm text-muted-foreground">
                     {ppas(aip.ppa_count)} ·{' '}
-                    <span className="font-mono tabular-nums">{moneyTotal(aip.total_amount)}</span>
+                    <span className="tabular-nums"><Amount value={aip.total_amount} /></span>
                     {aip.open_returns > 0 ? ` · ${aip.open_returns} returned` : ''}
                   </span>
                 </span>

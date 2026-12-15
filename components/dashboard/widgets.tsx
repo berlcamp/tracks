@@ -79,7 +79,7 @@ export function KpiTile({
           {value}
         </p>
         {exact ? (
-          <p className="truncate font-mono text-xs text-muted-foreground tabular-nums" title={exact}>{exact}</p>
+          <p className="truncate text-xs text-muted-foreground tabular-nums" title={exact}>{exact}</p>
         ) : null}
       </div>
       {meter ? (
@@ -90,7 +90,7 @@ export function KpiTile({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            <span className="font-mono font-medium text-foreground tabular-nums">{percent(meter.value)}</span>{' '}
+            <span className="font-medium text-foreground tabular-nums">{percent(meter.value)}</span>{' '}
             {meter.label}
           </p>
         </div>
@@ -123,7 +123,7 @@ export function Cascade({ steps, base }: { steps: CascadeStep[]; base: number })
         <li key={step.label} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-sm font-medium">{step.label}</span>
-            <span className="font-mono text-sm font-semibold tabular-nums" title={moneyTotal(step.amount)}>
+            <span className="text-sm font-semibold tabular-nums" title={moneyTotal(step.amount)}>
               {compactPeso(step.amount)}
             </span>
           </div>
@@ -137,7 +137,7 @@ export function Cascade({ steps, base }: { steps: CascadeStep[]; base: number })
           </div>
           {step.rate ? (
             <p className="text-xs text-muted-foreground">
-              <span className="font-mono font-medium text-foreground tabular-nums">{percent(step.rate.value)}</span>{' '}
+              <span className="font-medium text-foreground tabular-nums">{percent(step.rate.value)}</span>{' '}
               of {step.rate.of}
             </p>
           ) : null}
@@ -185,7 +185,7 @@ export function PartitionBar({ slices, total }: { slices: PartSlice[]; total: nu
             <span aria-hidden className="mt-1 size-2.5 shrink-0 rounded-[3px]" style={{ background: SLOTS[i] }} />
             <span className="min-w-0">
               <span className="block text-sm">{s.label}</span>
-              <span className="block font-mono text-sm font-semibold tabular-nums" title={moneyTotal(s.amount)}>
+              <span className="block text-sm font-semibold tabular-nums" title={moneyTotal(s.amount)}>
                 {compactPeso(s.amount)}
               </span>
             </span>
@@ -237,7 +237,7 @@ export function AttentionList({ items }: { items: AttentionItem[] }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">
-                <span className="font-mono tabular-nums">{item.count.toLocaleString('en-PH')}</span> {item.title}
+                <span className="tabular-nums">{item.count.toLocaleString('en-PH')}</span> {item.title}
               </span>
               {item.detail ? <span className="block text-xs text-muted-foreground">{item.detail}</span> : null}
             </span>

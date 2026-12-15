@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { useState, useTransition } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -170,8 +171,8 @@ function Figure({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-md border border-border px-3 py-2">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="truncate font-mono text-sm font-medium tabular-nums" title={moneyTotal(value)}>
-        {moneyTotal(value)}
+      <p className="truncate text-sm font-medium tabular-nums" title={moneyTotal(value)}>
+        <Amount value={value} />
       </p>
     </div>
   )
@@ -217,7 +218,7 @@ function LedgerTable({ head, rows, empty }: {
                 <TableCell
                   key={cellIndex}
                   className={cellIndex === row.length - 1
-                    ? 'text-right font-mono tabular-nums'
+                    ? 'text-right tabular-nums'
                     : undefined}
                 >
                   {cell}
@@ -310,13 +311,13 @@ function RecordDialog({ kind, ppaId, obligations, onClose }: {
             <div className="grid gap-2">
               <Label htmlFor="percent">Percent complete</Label>
               <Input id="percent" name="percent" inputMode="decimal" required
-                     placeholder="60" className="text-right font-mono" />
+                     placeholder="60" className="text-right tabular-nums" />
             </div>
           ) : (
             <div className="grid gap-2">
               <Label htmlFor="amount">Amount</Label>
               <Input id="amount" name="amount" inputMode="decimal" required
-                     placeholder="0.00" className="text-right font-mono" />
+                     placeholder="0.00" className="text-right tabular-nums" />
             </div>
           )}
 

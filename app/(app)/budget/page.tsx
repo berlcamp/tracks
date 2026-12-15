@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth/session'
 import { resolveExecutionPeriod } from '@/lib/data/aip'
@@ -88,9 +89,9 @@ function Figure({ label, value, hint }: { label: string; value: number; hint: st
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate font-mono text-lg font-semibold tabular-nums"
+      <p className="mt-1 truncate text-lg font-semibold tabular-nums"
          title={moneyTotal(value)}>
-        {moneyTotal(value)}
+        <Amount value={value} />
       </p>
       <p className="mt-1 text-xs leading-snug text-muted-foreground">{hint}</p>
     </div>

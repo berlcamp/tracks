@@ -133,7 +133,7 @@ function Figure({ label, value, tone }: {
     <div>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={cn(
-        'mt-0.5 font-mono text-sm tabular-nums',
+        'mt-0.5 text-sm tabular-nums',
         tone === 'over' && 'text-amber-700 dark:text-amber-400',
       )}>
         {value === null ? '—' : moneyTotal(value)}

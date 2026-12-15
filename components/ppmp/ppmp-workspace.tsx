@@ -185,7 +185,7 @@ export function PpmpWorkspace({
             <Badge variant={plan.status === 'issued' ? 'secondary' : 'outline'}>
               {PPMP_STATUS_LABELS[plan.status]}
             </Badge>
-            <span className="font-mono font-medium tabular-nums">{total}</span>
+            <span className="font-medium tabular-nums">{total}</span>
           </p>
         </div>
 

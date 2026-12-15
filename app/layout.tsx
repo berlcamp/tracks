@@ -8,9 +8,9 @@ import { ThemeProvider } from '@/components/layout/theme-provider'
 import './globals.css'
 
 /**
- * Typography, shared with the HRIS: DM Sans for UI, JetBrains Mono for money.
- * Both ship tabular figures, which keeps a column of pesos aligned in a grid
- * that is meant to read like a worksheet. Self-hosted from app/fonts (Latin
+ * Typography: DM Sans for words, Inter for figures, JetBrains Mono for codes.
+ * Inter because DM Sans has no tabular digits (its 1 is half the width of its 8,
+ * so a column of pesos does not line up) and no peso sign. Self-hosted from app/fonts (Latin
  * subset, from Fontsource) rather than next/font/google, which downloads at
  * build time — and a failed download fails the whole build.
  */
@@ -20,6 +20,23 @@ const dmSans = localFont({
   weight: '100 1000',
   style: 'normal',
   display: 'swap',
+})
+const inter = localFont({
+  variable: '--font-inter',
+  src: './fonts/inter-latin-wght.woff2',
+  weight: '100 900',
+  style: 'normal',
+  display: 'swap',
+})
+/** The peso sign alone, which Fontsource keeps in the extended subset. */
+const interPeso = localFont({
+  variable: '--font-inter-peso',
+  src: './fonts/inter-latin-ext-wght.woff2',
+  weight: '100 900',
+  style: 'normal',
+  display: 'swap',
+  adjustFontFallback: false,
+  declarations: [{ prop: 'unicode-range', value: 'U+20B1' }],
 })
 const jetbrainsMono = localFont({
   variable: '--font-jetbrains-mono',
@@ -40,7 +57,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning
-          className={`${dmSans.variable} ${jetbrainsMono.variable}`}>
+          className={`${dmSans.variable} ${inter.variable} ${interPeso.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-svh bg-background font-sans antialiased">
         <ThemeProvider>
           <Suspense fallback={null}><LoadingBar /></Suspense>

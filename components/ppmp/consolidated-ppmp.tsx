@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
@@ -8,7 +9,6 @@ import {
 } from '@/components/ui/table'
 import { PPMP_STATUS_LABELS } from '@/lib/auth/permissions'
 import { ppmpUnreadCount } from '@/lib/ppmp/model'
-import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import { STAGE_LABELS, type PpmpListRow } from '@/components/ppmp/ppmp-table'
 
@@ -78,7 +78,7 @@ export function ConsolidatedPpmp({ bands, city, emptyMessage }: {
                   <TableCell className="text-right tabular-nums">
                     {row.status === 'submitted' ? ppmpUnreadCount(row) : '—'}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{moneyTotal(row.total)}</TableCell>
+                  <TableCell className="text-right tabular-nums"><Amount value={row.total} /></TableCell>
                   <TableCell>
                     <Button asChild size="sm" variant="ghost">
                       <Link prefetch={false} href={routes.ppmp(row.ppmp_id) as never}>
@@ -95,7 +95,7 @@ export function ConsolidatedPpmp({ bands, city, emptyMessage }: {
                   <TableCell className="text-right tabular-nums">{band.subtotal.line_count}</TableCell>
                   <TableCell />
                   <TableCell className="text-right tabular-nums">
-                    {moneyTotal(band.subtotal.total)}
+                    <Amount value={band.subtotal.total} />
                   </TableCell>
                   <TableCell />
                 </TableRow>
@@ -107,7 +107,7 @@ export function ConsolidatedPpmp({ bands, city, emptyMessage }: {
               <TableCell colSpan={4}>All offices</TableCell>
               <TableCell className="text-right tabular-nums">{city.line_count}</TableCell>
               <TableCell />
-              <TableCell className="text-right tabular-nums">{moneyTotal(city.total)}</TableCell>
+              <TableCell className="text-right tabular-nums"><Amount value={city.total} /></TableCell>
               <TableCell />
             </TableRow>
           ) : null}

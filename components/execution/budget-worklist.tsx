@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Filter } from 'lucide-react'
@@ -9,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
-import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 import {
@@ -142,14 +142,14 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
                         <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
                           {row.fund_label ? `${row.fund_label} · ` : ''}
                           {row.sector_heading} · programmed{' '}
-                          <span className="font-mono tabular-nums">
-                            {moneyTotal(row.approved_amount)}
+                          <span className="tabular-nums">
+                            <Amount value={row.approved_amount} />
                           </span>
                         </span>
                       </TableCell>
-                      <Amount value={row.allotted} />
-                      <Amount value={row.obligated} />
-                      <Amount value={row.unpaid_obligations} />
+                      <AmountCell value={row.allotted} />
+                      <AmountCell value={row.obligated} />
+                      <AmountCell value={row.unpaid_obligations} />
                       <TableCell className="align-top">
                         <StageBadge stage={outstanding} />
                       </TableCell>
@@ -180,14 +180,14 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
                     ) : null}
                     <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
                       programmed{' '}
-                      <span className="font-mono tabular-nums">
-                        {moneyTotal(group.totals.approved)}
+                      <span className="tabular-nums">
+                        <Amount value={group.totals.approved} />
                       </span>
                     </span>
                   </TableCell>
-                  <Amount value={group.totals.allotted} />
-                  <Amount value={group.totals.obligated} />
-                  <Amount value={group.totals.unpaid} />
+                  <AmountCell value={group.totals.allotted} />
+                  <AmountCell value={group.totals.obligated} />
+                  <AmountCell value={group.totals.unpaid} />
                   <TableCell colSpan={2} />
                 </TableRow>
               </Fragment>
@@ -199,12 +199,12 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
   )
 }
 
-function Amount({ value }: { value: number | string }) {
+function AmountCell({ value }: { value: number | string }) {
   return (
-    <TableCell className="text-right align-top font-mono text-sm tabular-nums">
+    <TableCell className="text-right align-top tabular-nums">
       {Number(value) === 0
         ? <span className="text-muted-foreground">—</span>
-        : moneyTotal(value)}
+        : <Amount value={value} />}
     </TableCell>
   )
 }

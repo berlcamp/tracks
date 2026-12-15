@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import Link from 'next/link'
 import { requireSession } from '@/lib/auth/session'
 import { resolveExecutionPeriod } from '@/lib/data/aip'
@@ -117,8 +118,8 @@ function Figure({ label, value, rate: hint }: {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate font-mono text-lg font-semibold tabular-nums" title={moneyTotal(value)}>
-        {moneyTotal(value)}
+      <p className="mt-1 truncate text-lg font-semibold tabular-nums" title={moneyTotal(value)}>
+        <Amount value={value} />
       </p>
       {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
     </div>

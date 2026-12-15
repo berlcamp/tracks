@@ -21,6 +21,7 @@
 // the top of charts.tsx. Rankings get horizontal bars, partitions get a donut,
 // years get a line, and a small ordered set gets columns.
 
+import { Amount } from '@/components/ui/amount'
 import { Columns, DerivedNote, FilterNote, Panel, ScopeNote, Slide, StatRow, StatTile }
   from '@/components/reports/slide-frame'
 import {
@@ -34,7 +35,7 @@ import {
 } from '@/lib/reports/deck'
 import type { SlideId } from '@/lib/reports/deck'
 import type { PresentationDeck, PresentationPpaRow } from '@/lib/data/presentation'
-import { moneyTotal, schedule } from '@/lib/format'
+import { schedule } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export interface SlideProps {
@@ -907,8 +908,8 @@ export function PortfolioSlide({ deck, portfolio }: SlideProps) {
                   {row.location_label
                     ?? (row.location_bucket === 'multiple' ? 'Several barangays' : '—')}
                 </td>
-                <td className={cn(TD, 'text-right font-mono font-semibold tabular-nums')}>
-                  {moneyTotal(row.amount_total)}
+                <td className={cn(TD, 'text-right font-semibold tabular-nums')}>
+                  <Amount value={row.amount_total} />
                 </td>
                 <td className={cn(TD, 'text-muted-foreground')}>{row.funding_source ?? '—'}</td>
                 <td className={cn(TD, 'text-muted-foreground')}>

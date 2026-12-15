@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -6,7 +7,6 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { AIP_STATUS_LABELS } from '@/lib/auth/permissions'
-import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import { submissionLabel } from '@/lib/aip/submissions'
 import type { DepartmentSubmissions } from '@/lib/aip/submissions'
@@ -78,17 +78,17 @@ export function SubmissionsTable<T extends AipTotals & {
                   ) : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{aip.ppa_count}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {moneyTotal(aip.total_ps)}
+                <TableCell className="text-right tabular-nums">
+                  <Amount value={aip.total_ps} />
                 </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {moneyTotal(aip.total_mooe)}
+                <TableCell className="text-right tabular-nums">
+                  <Amount value={aip.total_mooe} />
                 </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {moneyTotal(aip.total_co)}
+                <TableCell className="text-right tabular-nums">
+                  <Amount value={aip.total_co} />
                 </TableCell>
-                <TableCell className="text-right font-mono font-medium tabular-nums">
-                  {moneyTotal(aip.total_amount)}
+                <TableCell className="text-right font-medium tabular-nums">
+                  <Amount value={aip.total_amount} />
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-1.5">

@@ -105,7 +105,7 @@ export function ExecutionCurve({ data }: { data: CurvePoint[] }) {
                         style={{ background: `var(--color-${String(name)})` }} />
                   {CURVE[name as string]?.label as string} to date
                 </span>
-                <span className="font-mono font-medium tabular-nums text-foreground">
+                <span className="font-medium tabular-nums text-foreground">
                   {compactPeso(Number(value))}
                 </span>
               </div>
@@ -151,7 +151,7 @@ function EndLabel(props: unknown) {
   if (x === undefined || y === undefined || value == null) return null
   return (
     <text x={x + (width ?? 0) + 8} y={y + (height ?? 0) / 2} dominantBaseline="central"
-          className="fill-foreground font-mono text-xs tabular-nums">
+          className="fill-foreground text-xs tabular-nums">
       {String(value)}
     </text>
   )
@@ -194,7 +194,7 @@ export function RankBars({
               const d = item?.payload as RankDatum | undefined
               return (
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-mono font-medium tabular-nums text-foreground">
+                  <span className="font-medium tabular-nums text-foreground">
                     {unit ? `${unit}: ` : ''}{d?.display}
                   </span>
                   {d?.note ? <span className="text-muted-foreground">{d.note}</span> : null}

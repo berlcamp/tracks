@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { AlertTriangle, CheckCircle2, Plus, Printer, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { ppaProfile, savePpaProfile } from '@/app/actions/ppa'
 import { profileYears } from '@/lib/aip/profile'
-import { money, moneyTotal } from '@/lib/format'
+import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import type { PpaProfile } from '@/types/tracks'
 
@@ -266,12 +267,12 @@ function ProfileForm({
                     <td key={key} className="py-1 pr-2">
                       <Input aria-label={`Component ${index + 1}, ${years[y]}`}
                              inputMode="decimal" placeholder="0.00"
-                             className="text-right font-mono"
+                             className="text-right tabular-nums"
                              value={c[key]} onChange={setComponent(index, key)} />
                     </td>
                   ))}
-                  <td className="py-1 pr-2 text-right font-mono tabular-nums">
-                    {moneyTotal(preview.rows[index] ?? 0)}
+                  <td className="py-1 pr-2 text-right tabular-nums">
+                    <Amount value={preview.rows[index] ?? 0} />
                   </td>
                   <td className="py-1">
                     <Button type="button" size="icon" variant="ghost" className="size-8"
@@ -296,8 +297,8 @@ function ProfileForm({
           <div className="text-right text-sm">
             <div>
               <span className="text-muted-foreground">Total investment requirement </span>
-              <span className="font-mono font-semibold tabular-nums">
-                {moneyTotal(preview.grand)}
+              <span className="font-semibold tabular-nums">
+                <Amount value={preview.grand} />
               </span>
             </div>
             {/* Stated, never enforced — like a statutory ceiling. */}
@@ -386,19 +387,19 @@ function ProfileView({
             ) : profile.components.map((c) => (
               <tr key={c.id} className="border-t border-border">
                 <td className="px-3 py-1.5">{c.component}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{money(c.amount_year1)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{money(c.amount_year2)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{money(c.amount_year3)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyTotal(c.amount_total)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={c.amount_year1} blankZero /></td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={c.amount_year2} blankZero /></td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={c.amount_year3} blankZero /></td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={c.amount_total} /></td>
               </tr>
             ))}
             {profile.totals ? (
               <tr className="border-t border-border font-semibold">
                 <td className="px-3 py-1.5 text-right">Total</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyTotal(profile.totals.amount_year1)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyTotal(profile.totals.amount_year2)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyTotal(profile.totals.amount_year3)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyTotal(profile.totals.amount_total)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={profile.totals.amount_year1} /></td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={profile.totals.amount_year2} /></td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={profile.totals.amount_year3} /></td>
+                <td className="px-3 py-1.5 text-right tabular-nums"><Amount value={profile.totals.amount_total} /></td>
               </tr>
             ) : null}
           </tbody>

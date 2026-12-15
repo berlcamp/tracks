@@ -1,10 +1,10 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Filter } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { moneyTotal } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/routes'
 import { groupBySector, obligationRate, type DepartmentGroup } from '@/lib/execution/worklist'
@@ -116,10 +116,10 @@ export function MonitoringReport({ rows }: { rows: MonitoringRow[] }) {
                       <Money value={row.obligated} />
                       <Money value={row.disbursed} />
                       <Money value={row.unobligated_balance} />
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>
+                      <td className={cn(CELL, 'text-right tabular-nums')}>
                         {row.obligation_rate === null ? '—' : `${row.obligation_rate}%`}
                       </td>
-                      <td className={cn(CELL, 'text-right font-mono tabular-nums')}>
+                      <td className={cn(CELL, 'text-right tabular-nums')}>
                         {row.physical_percent === null ? '—' : `${row.physical_percent}%`}
                       </td>
                       <td className={cn(CELL, 'whitespace-nowrap')}>
@@ -154,7 +154,7 @@ export function MonitoringReport({ rows }: { rows: MonitoringRow[] }) {
                     <Money value={entry.group.totals.obligated} />
                     <Money value={entry.group.totals.disbursed} />
                     <Money value={entry.group.totals.unobligated} />
-                    <td className={cn(CELL, 'text-right font-mono tabular-nums')}>
+                    <td className={cn(CELL, 'text-right tabular-nums')}>
                       {obligationRate(entry.group.totals) ?? '—'}
                     </td>
                     <td className={CELL} />
@@ -171,6 +171,6 @@ export function MonitoringReport({ rows }: { rows: MonitoringRow[] }) {
 
 function Money({ value }: { value: number }) {
   return (
-    <td className={cn(CELL, 'text-right font-mono tabular-nums')}>{moneyTotal(value)}</td>
+    <td className={cn(CELL, 'text-right tabular-nums')}><Amount value={value} /></td>
   )
 }

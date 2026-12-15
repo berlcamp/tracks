@@ -1,3 +1,4 @@
+import { Amount } from '@/components/ui/amount'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
@@ -6,7 +7,6 @@ import { PrintButton } from '@/components/aip/print-button'
 import { createClient } from '@/lib/supabase/server'
 import { getAipProfiles } from '@/lib/data/aip'
 import { profileYears } from '@/lib/aip/profile'
-import { money, moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import type { PpaProfile } from '@/types/tracks'
 
@@ -122,19 +122,19 @@ function ProfileSheet({ profile, city }: { profile: PpaProfile; city: string | n
                   ) : profile.components.map((c) => (
                     <tr key={c.id}>
                       <td className={CELL}>{c.component}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{money(c.amount_year1)}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{money(c.amount_year2)}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{money(c.amount_year3)}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{moneyTotal(c.amount_total)}</td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={c.amount_year1} blankZero /></td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={c.amount_year2} blankZero /></td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={c.amount_year3} blankZero /></td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={c.amount_total} /></td>
                     </tr>
                   ))}
                   {profile.totals ? (
                     <tr className="font-semibold">
                       <td className={`${CELL} text-right`}>Total</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{moneyTotal(profile.totals.amount_year1)}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{moneyTotal(profile.totals.amount_year2)}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{moneyTotal(profile.totals.amount_year3)}</td>
-                      <td className={`${CELL} text-right font-mono tabular-nums`}>{moneyTotal(profile.totals.amount_total)}</td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={profile.totals.amount_year1} /></td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={profile.totals.amount_year2} /></td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={profile.totals.amount_year3} /></td>
+                      <td className={`${CELL} text-right tabular-nums`}><Amount value={profile.totals.amount_total} /></td>
                     </tr>
                   ) : null}
                 </tbody>

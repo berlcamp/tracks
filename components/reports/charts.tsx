@@ -120,7 +120,7 @@ function barLabel(
         x={x + (width ?? 0) / 2}
         y={y - offset}
         textAnchor="middle"
-        className="fill-foreground font-mono font-semibold"
+        className="fill-foreground tabular-nums font-semibold"
       >
         {text}
       </text>
@@ -129,7 +129,7 @@ function barLabel(
         x={x + (width ?? 0) + offset}
         y={y + (height ?? 0) / 2}
         dominantBaseline="central"
-        className="fill-foreground font-mono"
+        className="fill-foreground tabular-nums"
       >
         {text}
       </text>
@@ -204,7 +204,7 @@ export function RankedBarChart({
               hideIndicator
               labelKey="label"
               formatter={(_value, _name, item) => (
-                <span className="font-mono tabular-nums">
+                <span className="tabular-nums">
                   {unit ? `${unit}: ` : ''}
                   {(item?.payload as Datum | undefined)?.display}
                 </span>
@@ -260,7 +260,7 @@ export function ColumnBarChart({
               hideIndicator
               labelKey="label"
               formatter={(_value, _name, item) => (
-                <span className="font-mono tabular-nums">
+                <span className="tabular-nums">
                   {(item?.payload as Datum | undefined)?.display}
                 </span>
               )}
@@ -343,7 +343,7 @@ export function GroupedBarChart({
         <ChartTooltip
           content={<ChartTooltipContent
             formatter={(value, name) => (
-              <span className="font-mono tabular-nums">
+              <span className="tabular-nums">
                 {config[name as string]?.label as string}: {formatter(Number(value))}
               </span>
             )}
@@ -401,7 +401,7 @@ export function SharePie({
             <ChartTooltipContent
               nameKey="label"
               formatter={(_value, _name, item) => (
-                <span className="font-mono tabular-nums">
+                <span className="tabular-nums">
                   {(item?.payload as Datum | undefined)?.display}
                 </span>
               )}
@@ -429,9 +429,11 @@ export function SharePie({
                 // once, from the first.
                 const { index, viewBox } = props as {
                   index?: number
-                  viewBox?: { cx?: number; cy?: number }
+                  viewBox?: { cx?: number; cy?: number; innerRadius?: number }
                 }
                 if (index !== 0 || viewBox?.cx === undefined) return null
+                // In the small preview the hole can be narrower than the figure.
+                if ((viewBox.innerRadius ?? Infinity) * 2 < centreValue.length * 7) return null
                 return (
                   <g>
                     {/* Sized to sit INSIDE the hole. A centre figure that
@@ -439,7 +441,7 @@ export function SharePie({
                         the exact amount is on the tile above anyway. */}
                     <text x={viewBox.cx} y={(viewBox.cy ?? 0) - 3}
                           textAnchor="middle" dominantBaseline="middle"
-                          className="fill-foreground font-mono text-[0.98em] font-semibold">
+                          className="fill-foreground tabular-nums text-[0.98em] font-semibold">
                       {centreValue}
                     </text>
                     {centreLabel ? (
@@ -482,7 +484,7 @@ export function ShareLegend({ data, columns = 1 }: {
             <span className="block truncate text-[1em] font-medium" title={d.label}>
               {d.label}
             </span>
-            <span className="block font-mono text-[1.15em] font-semibold tabular-nums">
+            <span className="block text-[1.15em] font-semibold tabular-nums">
               {d.display}
             </span>
             {d.note ? (
@@ -543,7 +545,7 @@ export function TrendLineChart({
         <ChartTooltip
           content={<ChartTooltipContent
             formatter={(value, name) => (
-              <span className="font-mono tabular-nums">
+              <span className="tabular-nums">
                 {config[name as string]?.label as string}: {formatter(Number(value))}
               </span>
             )}
@@ -602,7 +604,7 @@ export function Meter({
     <div className="flex flex-col gap-[0.3em]">
       <div className="flex items-baseline justify-between gap-[0.8em]">
         <span className="text-[1.05em] font-medium">{label}</span>
-        <span className="font-mono text-[1.6em] font-semibold tabular-nums">
+        <span className="text-[1.6em] font-semibold tabular-nums">
           {value === null ? '—' : `${value.toFixed(1)}%`}
         </span>
       </div>

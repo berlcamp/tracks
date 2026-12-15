@@ -74,20 +74,20 @@ export function WorksheetPreview() {
                 <td className="border border-border/70 px-2.5 py-1.5 whitespace-nowrap">January 2027</td>
                 <td className="border border-border/70 px-2.5 py-1.5 whitespace-nowrap">December 2027</td>
                 <td className="border border-border/70 px-2.5 py-1.5 text-center">{row.funding}</td>
-                <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">{row.ps ?? ''}</td>
-                <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">{row.mooe ?? ''}</td>
-                <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">{row.co ?? ''}</td>
-                <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">{row.total}</td>
+                <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">{row.ps ?? ''}</td>
+                <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">{row.mooe ?? ''}</td>
+                <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">{row.co ?? ''}</td>
+                <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">{row.total}</td>
               </tr>
             ))}
             <tr className="bg-[#d6e3bc] font-semibold text-neutral-900">
               <td colSpan={6} className="border border-border/70 px-2.5 py-1.5 text-right">
                 City Mayor&apos;s Office (CMO) TOTAL
               </td>
-              <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">86,222,053.00</td>
-              <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">7,000,000.00</td>
-              <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">20,000,000.00</td>
-              <td className="border border-border/70 px-2.5 py-1.5 text-right font-mono tabular-nums">113,222,053.00</td>
+              <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">86,222,053.00</td>
+              <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">7,000,000.00</td>
+              <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">20,000,000.00</td>
+              <td className="border border-border/70 px-2.5 py-1.5 text-right tabular-nums">113,222,053.00</td>
             </tr>
           </tbody>
         </table>

@@ -966,6 +966,10 @@ type scale match.
   `getPeriods`), which is per request and never across two. A page starts its
   independent reads together. Turning a slide changes the URL with `pushState` and
   asks the server for nothing, because every slide's figures are already there.
+- **A figure is `tabular-nums`, and that class sets the typeface** (Inter,
+  `globals.css`). DM Sans has no equal-width digits and no ₱, so an amount in the UI
+  face does not line up. Never `font-mono` for money; that is for reference codes. In
+  a table, `<Amount>` sets the centavos back without changing the text.
 - Every `<Label>` binds to its control with `htmlFor`. A label that is only text
   above a box announces nothing to a screen reader and does not focus on click.
 

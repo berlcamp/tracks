@@ -289,7 +289,7 @@ function ItemForm({
           </Field>
           <Field label="Quantity" htmlFor="ppmp-quantity" required>
             <Input id="ppmp-quantity" inputMode="decimal" value={form.quantity}
-                   onChange={set('quantity')} className="text-right font-mono" />
+                   onChange={set('quantity')} className="text-right tabular-nums" />
           </Field>
           <Field label="Unit of measure" htmlFor="ppmp-unit" required>
             <Input id="ppmp-unit" value={form.unit} onChange={set('unit')} placeholder="pcs" />
@@ -358,7 +358,7 @@ function ItemForm({
           </Field>
           <Field label="Unit cost" htmlFor="ppmp-unit-cost" required>
             <Input id="ppmp-unit-cost" inputMode="decimal" value={form.unitCost}
-                   onChange={set('unitCost')} className="text-right font-mono" placeholder="0.00" />
+                   onChange={set('unitCost')} className="text-right tabular-nums" placeholder="0.00" />
             <p className="text-xs text-muted-foreground">On screen only; the form has no such column.</p>
           </Field>
           <div className="grid content-start gap-1.5">
@@ -366,7 +366,7 @@ function ItemForm({
               {budgetCaption}
               <span className="ml-1 text-xs font-normal text-muted-foreground">(10)</span>
             </span>
-            <span className="py-1.5 text-right font-mono text-lg font-semibold tabular-nums">
+            <span className="py-1.5 text-right text-lg font-semibold tabular-nums">
               {amount === null ? '—' : moneyTotal(amount)}
             </span>
             <p className="text-xs text-muted-foreground">

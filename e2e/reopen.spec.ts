@@ -18,7 +18,7 @@ test.describe('reopening a submission', () => {
     // Nothing to hand back if the office still has it: the local stack's first
     // AIP is whatever the last run left behind, and a draft is a legitimate
     // state for it to be in.
-    const draft = await page.getByText('Draft', { exact: true }).count()
+    const draft = await page.locator('h1 + p').getByText('Draft', { exact: true }).count()
     test.skip(draft > 0, 'The first AIP is a draft — there is nothing to reopen')
 
     const reopen = page.getByRole('button', { name: 'Reopen' })

@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { AIP_STATUS_LABELS } from '@/lib/auth/permissions'
@@ -39,8 +40,8 @@ export function SubmissionSwitcher({
         <h2 className="text-sm font-medium">Submissions for this year</h2>
         <p className="text-sm text-muted-foreground">
           Combined:{' '}
-          <span className="font-mono font-medium tabular-nums text-foreground">
-            {moneyTotal(combined)}
+          <span className="font-medium tabular-nums text-foreground">
+            <Amount value={combined} />
           </span>
         </p>
       </div>
@@ -68,7 +69,7 @@ export function SubmissionSwitcher({
                     {AIP_STATUS_LABELS[submission.status]}
                   </Badge>
                 </span>
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {moneyTotal(submission.total_amount)} · {submission.ppa_count}{' '}
                   item{submission.ppa_count === 1 ? '' : 's'}
                 </span>

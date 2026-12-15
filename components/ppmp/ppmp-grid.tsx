@@ -1,5 +1,6 @@
 'use client'
 
+import { Amount } from '@/components/ui/amount'
 import {
   AlertTriangle, ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, ChevronDown,
   CircleDashed, History, Pencil, Plus, Trash2, Undo2, Unlock,
@@ -14,7 +15,6 @@ import {
   PPMP_TYPE_LABELS, REVIEW_STATUS_LABELS, canAddPpmpItem, canEditPpmpItem,
   canReviewPpmpItem, canWithdrawPpmpApproval, type PpmpContext,
 } from '@/lib/auth/permissions'
-import { moneyTotal } from '@/lib/format'
 import {
   formatConference, formatDelivery, formatMode, formatMonth, formatQuantityAndSize,
   formatSupportingDocuments,
@@ -143,11 +143,11 @@ export function PpmpGrid({
                 </td>
                 <td className={CELL}>{formatDelivery(row)}</td>
                 <td className={CELL}>{row.source_of_funds ?? ''}</td>
-                <td className={cn(CELL, 'text-right font-mono tabular-nums text-muted-foreground')}>
-                  {moneyTotal(row.unit_cost)}
+                <td className={cn(CELL, 'text-right tabular-nums text-muted-foreground')}>
+                  <Amount value={row.unit_cost} />
                 </td>
-                <td className={cn(CELL, 'text-right font-mono font-medium tabular-nums')}>
-                  {moneyTotal(row.amount)}
+                <td className={cn(CELL, 'text-right font-medium tabular-nums')}>
+                  <Amount value={row.amount} />
                 </td>
                 <td className={cn(CELL, 'whitespace-pre-line')}>{formatSupportingDocuments(row)}</td>
                 <td className={cn(CELL, 'text-muted-foreground')}>{row.remarks ?? ''}</td>
@@ -190,22 +190,22 @@ function BandHeading({ standing, onAdd }: { standing: PpmpPpaStanding; onAdd?: (
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
         <span>
-          Limit <span className="font-mono font-medium tabular-nums">{moneyTotal(standing.limit_amount)}</span>
+          Limit <span className="font-medium tabular-nums"><Amount value={standing.limit_amount} /></span>
           <Badge variant="outline" className="ml-1.5 align-middle">
             {standing.limit_source === 'enacted' ? 'Enacted' : 'AIP'}
           </Badge>
         </span>
         <span>
-          Programmed <span className="font-mono font-medium tabular-nums">{moneyTotal(standing.programmed)}</span>
+          Programmed <span className="font-medium tabular-nums"><Amount value={standing.programmed} /></span>
         </span>
         {over ? (
           <span className="inline-flex items-center gap-1 font-medium text-destructive">
             <AlertTriangle className="size-3" />
-            Over limit by <span className="font-mono tabular-nums">{moneyTotal(overBy)}</span>
+            Over limit by <span className="tabular-nums"><Amount value={overBy} /></span>
           </span>
         ) : (
           <span>
-            Remaining <span className="font-mono font-medium tabular-nums">{moneyTotal(standing.remaining)}</span>
+            Remaining <span className="font-medium tabular-nums"><Amount value={standing.remaining} /></span>
           </span>
         )}
         {onAdd ? (

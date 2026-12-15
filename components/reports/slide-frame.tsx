@@ -85,12 +85,12 @@ export function StatTile({
       tone === 'default' && 'bg-background',
     )}>
       <p className="truncate text-[0.95em] text-muted-foreground" title={label}>{label}</p>
-      <p className="mt-[0.1em] truncate font-mono text-[2.1em] leading-[1.15] font-semibold tabular-nums"
+      <p className="mt-[0.1em] truncate text-[2.1em] leading-[1.15] font-semibold tabular-nums"
          title={value}>
         {value}
       </p>
       {exact !== undefined && exact !== null ? (
-        <p className="truncate font-mono text-[0.85em] text-muted-foreground tabular-nums">
+        <p className="truncate text-[0.85em] text-muted-foreground tabular-nums">
           ₱{moneyTotal(exact)}
         </p>
       ) : null}
