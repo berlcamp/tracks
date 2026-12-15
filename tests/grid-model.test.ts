@@ -3,7 +3,7 @@
 // that keep the screen and the printout from drifting apart.
 
 import { describe, expect, it } from 'vitest'
-import { NO_AUTHOR, buildGrid, filterRows, type GridRow } from '@/lib/aip/grid-model'
+import { NO_AUTHOR, buildGrid, canApproveTogether, filterRows, type GridRow } from '@/lib/aip/grid-model'
 import type { PpaRowView } from '@/types/tracks'
 
 function row(overrides: Partial<PpaRowView> & { id: string }): PpaRowView {
@@ -28,7 +28,7 @@ function row(overrides: Partial<PpaRowView> & { id: string }): PpaRowView {
     open_return_id: null, open_return_reason: null, open_return_at: null,
     is_returned: false,
     fund_id: null, fund_code: null, fund_label: null,
-    category: null, profile_gaps: [],
+    category: null, profile_gaps: [], updated_at: '2026-12-16T01:00:00+00:00',
     ...overrides,
   }
 }
@@ -139,6 +139,27 @@ describe('filterRows', () => {
     ]
     expect(filterRows(rows, '', 'all', undefined, 'ana').map((r) => r.id)).toEqual(['h1', 'a'])
     expect(filterRows(rows, '', 'all', undefined, NO_AUTHOR).map((r) => r.id)).toEqual(['h2', 'n'])
+  })
+
+  it('keeps the rows at one review status, telling a draft from one waiting to be read', () => {
+    const sent = { submitted_to_head_at: '2026-12-16T01:00:00+00:00' }
+    const rows = [
+      row({ id: 'h', row_kind: 'header', review_status: null }),
+      row({ id: 'draft' }), row({ id: 'waiting', ...sent }),
+      row({ id: 'h2', row_kind: 'header', review_status: null }),
+      row({ id: 'approved', ...sent, review_status: 'approved' }),
+      row({ id: 'returned', review_status: 'returned' }),
+    ]
+    const at = (standing: 'draft' | 'pending' | 'approved' | 'returned') =>
+      filterRows(rows, '', 'all', undefined, undefined, standing).map((r) => r.id)
+    expect(at('draft')).toEqual(['h', 'draft'])
+    expect(at('pending')).toEqual(['h', 'waiting'])
+    expect(at('approved')).toEqual(['h2', 'approved'])
+    expect(at('returned')).toEqual(['h2', 'returned'])
+    // Only the one waiting to be read may be ticked, and not with a profile unfinished.
+    expect(rows.filter(canApproveTogether).map((r) => r.id)).toEqual(['waiting'])
+    expect(canApproveTogether(
+      row({ id: 'd', ...sent, category: 'development', profile_gaps: ['Objectives'] }))).toBe(false)
   })
 
   it('returns everything for an empty query', () => {

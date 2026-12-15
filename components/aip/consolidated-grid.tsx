@@ -5,6 +5,7 @@ import { AipGrid } from './aip-grid'
 import { PpaDialog } from './ppa-dialog'
 import { ProfileDialog } from './profile-dialog'
 import { RowHistoryDialog } from './row-history'
+import { useSavedRows } from './use-saved-rows'
 import { canEditPpa, contextForRow, lockOf, type Viewer } from '@/lib/auth/permissions'
 import type { PpaRowView, Sector } from '@/types/tracks'
 
@@ -35,11 +36,12 @@ import type { PpaRowView, Sector } from '@/types/tracks'
  * Adding and deleting rows stay on the submission screen. A row's existence is
  * the office's submission; its figures are what City Planning consolidates.
  */
-export function ConsolidatedGrid({ rows, sectors, viewer }: {
+export function ConsolidatedGrid({ rows: pageRows, sectors, viewer }: {
   rows: PpaRowView[]
   sectors: Sector[]
   viewer: Viewer
 }) {
+  const [rows, showSaved] = useSavedRows(pageRows, sectors)
   const [editing, setEditing] = useState<PpaRowView | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [history, setHistory] = useState<PpaRowView | null>(null)
@@ -84,6 +86,7 @@ export function ConsolidatedGrid({ rows, sectors, viewer }: {
           fundLabel={editing.fund_label}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
+          onSaved={showSaved}
           onDevelopmentSaved={(id) => {
             setProfile({ id, canEdit: true }); setProfileOpen(true)
           }}

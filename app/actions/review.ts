@@ -6,7 +6,7 @@ import { requireSession } from '@/lib/auth/session'
 import { staleOfficeMessage } from '@/lib/auth/stale-office'
 import { routes } from '@/lib/routes'
 import { fail, type ActionResult } from './types'
-import { reviewSchema } from '@/lib/validations/review'
+import { approveManySchema, reviewSchema } from '@/lib/validations/review'
 
 /**
  * Reading a row, and signing off the programme.
@@ -32,6 +32,45 @@ export async function reviewPpa(input: unknown): Promise<ActionResult> {
 
     revalidatePath(routes.aip(parsed.aipId))
     return { ok: true, data: undefined }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/** Reviews asked for at a time, so a long selection does not flood the database. */
+const REVIEWS_AT_ONCE = 8
+
+/**
+ * Approve several rows. Each is its own call to review_ppa, so each is judged and logged
+ * exactly as one approved from its row menu, and one refusal does not undo the rest.
+ * What comes back says which rows went through and why the first of the others did not.
+ */
+export async function approvePpas(
+  input: unknown,
+): Promise<ActionResult<{ approved: string[]; refused: number; reason: string | null }>> {
+  try {
+    await requireSession()
+    const { aipId, ppaIds: asked } = approveManySchema.parse(input)
+    const ppaIds = [...new Set(asked)]
+    const supabase = await createClient()
+
+    const approved: string[] = []
+    let reason: string | null = null
+    for (let i = 0; i < ppaIds.length; i += REVIEWS_AT_ONCE) {
+      await Promise.all(ppaIds.slice(i, i + REVIEWS_AT_ONCE).map(async (id) => {
+        const { error } = await supabase.rpc('review_ppa', {
+          p_ppa_id: id, p_decision: 'approved', p_remarks: null,
+        })
+        if (error) reason ??= error.message
+        else approved.push(id)
+      }))
+    }
+    if (approved.length === 0) {
+      throw new Error((await staleOfficeMessage({ aipId })) ?? reason ?? 'No row was approved.')
+    }
+
+    revalidatePath(routes.aip(aipId))
+    return { ok: true, data: { approved, refused: ppaIds.length - approved.length, reason } }
   } catch (error) {
     return fail(error)
   }

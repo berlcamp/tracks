@@ -9,7 +9,7 @@ import { ppaSchema, insertRowSchema, profileSchema } from '@/lib/validations/ppa
 import { routes } from '@/lib/routes'
 import { ppaDeleteRefusal } from '@/lib/ppmp/refusals'
 import { fail, type ActionResult } from './types'
-import type { PpaProfile, PpaRevision } from '@/types/tracks'
+import type { PpaProfile, PpaRevision, SavedPpa } from '@/types/tracks'
 
 /**
  * A row of the AIP — a line of the programme, or a column-C heading. Both are
@@ -66,7 +66,18 @@ export async function createPpa(input: unknown): Promise<ActionResult<{ id: stri
   }
 }
 
-export async function updatePpa(ppaId: string, input: unknown): Promise<ActionResult> {
+/** The columns the grid shows, so a save can hand back the row without a second read. */
+const SAVED_COLUMNS = 'id, ref_code, description, implementing_office, start_date, end_date, '
+  + 'expected_output, funding_source, amount_ps, amount_mooe, amount_fe, amount_co, '
+  + 'amount_total, category, sector_id, updated_at'
+
+/**
+ * Returns the row as it was stored, or null when that could not be read whole. The
+ * refreshed page arrives well after this answer, and the grid shows this until then.
+ */
+export async function updatePpa(
+  ppaId: string, input: unknown,
+): Promise<ActionResult<SavedPpa | null>> {
   try {
     await requireSession()
     const parsed = ppaSchema.parse(input)
@@ -91,11 +102,13 @@ export async function updatePpa(ppaId: string, input: unknown): Promise<ActionRe
         sector_id: isHeader ? null : parsed.sectorId,
       })
       .eq('id', ppaId)
-      .select('id')
+      .select(SAVED_COLUMNS)
+      .returns<Omit<SavedPpa, 'profile_gaps'>[]>()
 
     if (error) throw new Error(friendly(error.message))
     // RLS filters rather than raises: zero rows means the lock said no.
-    if (!data || data.length === 0) {
+    const stored = data?.[0]
+    if (!stored) {
       throw new Error(
         (await staleOfficeMessage({ aipId: parsed.aipId }))
         ?? 'This item is locked. A submitted AIP can only be changed on the items City '
@@ -106,7 +119,17 @@ export async function updatePpa(ppaId: string, input: unknown): Promise<ActionRe
     // City Planning edits from the consolidated view as well as from the
     // submission screen, and the row it changed is on both.
     revalidatePath(routes.consolidated)
-    return { ok: true, data: undefined }
+
+    // What a profile still lacks is the database's to say, and only a Development PPA has one.
+    if (stored.category !== 'development') {
+      return { ok: true, data: { ...stored, profile_gaps: [] } }
+    }
+    const { data: gaps, error: gapsError } = await supabase
+      .rpc('ppa_profile_gaps_of', { p_ppa_id: ppaId })
+    return {
+      ok: true,
+      data: gapsError ? null : { ...stored, profile_gaps: (gaps ?? []) as string[] },
+    }
   } catch (error) {
     return fail(error)
   }

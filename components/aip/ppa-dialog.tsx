@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/select'
 import { createPpa, updatePpa } from '@/app/actions/ppa'
 import { CATEGORIES, CATEGORY_LABELS } from '@/lib/aip/profile'
-import type { PpaCategory, PpaRowKind, PpaRowView, Sector } from '@/types/tracks'
+import type { PpaCategory, PpaRowKind, PpaRowView, SavedPpa, Sector } from '@/types/tracks'
 import type { RowPlacement } from './aip-grid'
 
 /**
@@ -46,6 +46,8 @@ export interface PpaDialogProps {
   placement?: RowPlacement
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Called with the stored row after an edit, so the grid need not wait for the page. */
+  onSaved: (saved: SavedPpa) => void
   /**
    * Called after a save that leaves a Development PPA, so the screen can open
    * its Project Profile next — the row cannot be approved without one.
@@ -111,7 +113,8 @@ function numberField(value: number | string): string {
  * synchronously during the commit and cascade an extra render on every open.
  */
 export function PpaDialog({
-  aipId, sectors, row, anchor, placement = 'end', open, onOpenChange, fundLabel, onDevelopmentSaved,
+  aipId, sectors, row, anchor, placement = 'end', open, onOpenChange, fundLabel,
+  onSaved, onDevelopmentSaved,
 }: PpaDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -126,6 +129,7 @@ export function PpaDialog({
             placement={placement}
             fundLabel={fundLabel}
             onOpenChange={onOpenChange}
+            onSaved={onSaved}
             onDevelopmentSaved={onDevelopmentSaved}
           />
         ) : null}
@@ -135,7 +139,8 @@ export function PpaDialog({
 }
 
 function PpaForm({
-  aipId, sectors, row, anchor, placement = 'end', onOpenChange, fundLabel, onDevelopmentSaved,
+  aipId, sectors, row, anchor, placement = 'end', onOpenChange, fundLabel,
+  onSaved, onDevelopmentSaved,
 }: Omit<PpaDialogProps, 'open'>) {
   const [form, setForm] = useState<FormState>(() => (row ? fromRow(row) : empty(fundLabel)))
   // Editing keeps the row's own kind; adding asks, because the two are
@@ -178,6 +183,8 @@ function PpaForm({
         setError(result.error)
         return
       }
+      // Before the dialog closes, so the table behind it already reads what was saved.
+      if (row && result.data) onSaved(result.data as SavedPpa)
       const noun = kind === 'header' ? 'Heading' : 'Item'
       toast.success(row ? `${noun} updated.` : `${noun} added.`)
       onOpenChange(false)

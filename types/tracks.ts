@@ -169,7 +169,15 @@ export interface PpaRowView {
    * own words. Empty for every other row — tracks.ppa_profile_gaps.
    */
   profile_gaps: string[]
+  /** Stamped by trigger on every write, which is how two readings of a row are ordered. */
+  updated_at: string
 }
+
+/** What saving an edit hands back: the row's own columns, as the database stored them. */
+export type SavedPpa = Pick<PpaRowView,
+  | 'id' | 'ref_code' | 'description' | 'implementing_office' | 'start_date' | 'end_date'
+  | 'expected_output' | 'funding_source' | 'amount_ps' | 'amount_mooe' | 'amount_fe'
+  | 'amount_co' | 'amount_total' | 'category' | 'sector_id' | 'profile_gaps' | 'updated_at'>
 
 /** A Development PPA's Project Profile, as the dialog and the print page read it. */
 export interface PpaProfile {

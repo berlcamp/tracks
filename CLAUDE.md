@@ -80,6 +80,11 @@ Returning requires a reason; approving does not.
 
 - **An approved row is frozen.** The department cannot edit or delete it. To
   change it the approval is withdrawn first, which is a second entry in the log.
+- **The head may approve several rows at once** (checkboxes on the draft grid).
+  `approvePpas` calls `review_ppa` once per row, so every gate and log entry is the
+  ordinary one; a refused row does not undo the others. Only rows waiting to be read can
+  be ticked (`canApproveTogether`), and a ticked row a filter hides is not approved.
+  There is no bulk return, because each needs its own reason.
 - **The head cannot submit until every row is approved.** They sign for the
   lines, not the folder.
 - **Submitting opens a fresh reading.** The head's approval is not City
@@ -968,6 +973,13 @@ type scale match.
   shows no skeleton, so a picker that skips that hook shows nothing at all. A missing
   document answers 200 with the not-found page, because the skeleton has already been
   sent. A link in a table row is `prefetch={false}`, or a list prefetches every row.
+- **An edited row is shown before the page catches up.** A server action answers before the
+  page it revalidates has re-rendered, which takes seconds. `updatePpa` returns the row as
+  stored, and `useSavedRows` shows it until the page's copy has an `updated_at` as new
+  (`lib/aip/saved-rows.ts`, tested). It matters beyond looks: reopening a stale row would
+  save the old figures back. Rows approved together are shown approved the same way, for as
+  long as the page they were approved on is the one on screen. Adding, deleting and a single
+  review still wait for the page.
 - **Reads that repeat in a request are `cache()`d** (`getSessionContext`,
   `getPeriods`), which is per request and never across two. A page starts its
   independent reads together. Turning a slide changes the URL with `pushState` and
@@ -988,11 +1000,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 362 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm test             # 368 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
 npm run test:db      # 803 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 93 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 94 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

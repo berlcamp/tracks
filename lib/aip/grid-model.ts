@@ -5,8 +5,8 @@
 // that has to agree with the exported workbook — and the only way to be sure of
 // that is to test it.
 
-import { matchesCategory, type CategoryFilter } from './profile'
-import type { PpaRowView } from '@/types/tracks'
+import { matchesCategory, profileStanding, type CategoryFilter } from './profile'
+import type { PpaRowView, ReviewStatus } from '@/types/tracks'
 
 export interface AmountTotals {
   ps: number
@@ -38,6 +38,26 @@ export const ALL_SECTORS = 'all'
 /** The encoder filter's neutral value, and its name for rows with none on record. */
 export const ALL_AUTHORS = 'all'
 export const NO_AUTHOR = 'none'
+
+/** Where a PPA stands, as the review column says it. A draft is still with its encoder. */
+export type RowStanding = ReviewStatus | 'draft'
+export type StandingFilter = RowStanding | 'all'
+
+export function rowStanding(
+  row: Pick<PpaRowView, 'review_status' | 'submitted_to_head_at'>,
+): RowStanding {
+  const status = row.review_status ?? 'pending'
+  return status === 'pending' && row.submitted_to_head_at === null ? 'draft' : status
+}
+
+/**
+ * May this row be ticked for approval with others: one waiting to be read, whose profile
+ * would not have it refused. A returned row waits for its encoder first.
+ */
+export function canApproveTogether(row: PpaRowView): boolean {
+  return row.row_kind === 'ppa' && rowStanding(row) === 'pending'
+    && profileStanding(row) !== 'incomplete'
+}
 
 const EMPTY: AmountTotals = { ps: 0, mooe: 0, fe: 0, co: 0, total: 0 }
 
@@ -148,10 +168,10 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
 
 /**
  * Free-text filter across the columns an officer actually searches, and
- * optionally by category, by the PPA's sector and by who encoded it.
+ * optionally by category, by the PPA's sector, by who encoded it and by where its review stands.
  *
  * A heading is kept only if a row still stands under it, or if it matches the
- * search itself (and no category is being asked for — a heading has none).
+ * search itself (and nothing is being asked for that a heading has none of).
  * Left in unconditionally, filtering would strand captions over nothing —
  * "Support to Tech4ed" followed immediately by the next caption. The exporter
  * applies the same rule, or screen and workbook disagree.
@@ -162,10 +182,12 @@ export function filterRows(
   category: CategoryFilter = 'all',
   sectorId: string = ALL_SECTORS,
   author: string = ALL_AUTHORS,
+  standing: StandingFilter = 'all',
 ): PpaRowView[] {
   const needle = query.trim().toLowerCase()
   if (sectorId !== ALL_SECTORS) rows = rows.filter((row) => row.sector_id === sectorId)
-  if (!needle && category === 'all' && author === ALL_AUTHORS) return rows
+  const textOnly = category === 'all' && author === ALL_AUTHORS && standing === 'all'
+  if (!needle && textOnly) return rows
 
   const textMatches = (row: PpaRowView) =>
     !needle || [
@@ -177,8 +199,9 @@ export function filterRows(
 
   const keepsRow = (row: PpaRowView) => textMatches(row) && matchesCategory(row, category)
     && (author === ALL_AUTHORS || (row.created_by ?? NO_AUTHOR) === author)
+    && (standing === 'all' || rowStanding(row) === standing)
   const headingMatches = (row: PpaRowView) =>
-    needle !== '' && category === 'all' && author === ALL_AUTHORS && textMatches(row)
+    needle !== '' && textOnly && textMatches(row)
 
   return rows.filter((row, index) => {
     if (row.row_kind !== 'header') return keepsRow(row)

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { Download, FileText, Send, CheckCircle2, RotateCcw, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -13,12 +13,15 @@ import { SubmissionSwitcher } from './submission-switcher'
 import { PpaDialog } from './ppa-dialog'
 import { ProfileDialog } from './profile-dialog'
 import { RowHistoryDialog } from './row-history'
+import { useSavedRows } from './use-saved-rows'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { acceptAip, resolveReturn, submitAip, takeBackPpas } from '@/app/actions/aip'
 import { deletePpa } from '@/app/actions/ppa'
+import { approvePpas } from '@/app/actions/review'
+import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { moneyTotal } from '@/lib/format'
 import {
   AIP_STATUS_LABELS, canAccept, canDeleteRow, canEditPpa, canModifyStructure,
@@ -38,7 +41,7 @@ import type {
  * cannot do; the database is what actually refuses.
  */
 export function AipWorkspace({
-  aip, period, department, rows, siblings, sectors, initialSectorId, ctx, fundLabel,
+  aip, period, department, rows: pageRows, siblings, sectors, initialSectorId, ctx, fundLabel,
   notSubmitted,
 }: {
   aip: Aip
@@ -55,6 +58,22 @@ export function AipWorkspace({
   /** "20% CDF" when this document is a statutory filing, else null. */
   fundLabel?: string | null
 }) {
+  const [savedRows, showSaved] = useSavedRows(pageRows, sectors)
+  // Rows just approved together read so at once. This holds for the page they were
+  // approved on; the one that follows carries the decisions itself.
+  const [justApproved, setJustApproved] =
+    useState<{ page: PpaRowView[]; ids: ReadonlySet<string> } | null>(null)
+  const approvedHere = justApproved?.page === pageRows ? justApproved.ids : null
+  useLoadingWhile(approvedHere !== null)
+  const rows = useMemo(() => (approvedHere === null ? savedRows : savedRows.map((row) =>
+    (approvedHere.has(row.id)
+      ? {
+          ...row, dept_status: 'approved' as const, dept_remarks: null,
+          review_status: 'approved' as const, review_remarks: null,
+        }
+      : row))), [savedRows, approvedHere])
+  const [approving, setApproving] = useState<PpaRowView[]>([])
+  const [approveOpen, setApproveOpen] = useState(false)
   const [editing, setEditing] = useState<PpaRowView | null>(null)
   const [anchor, setAnchor] = useState<PpaRowView | null>(null)
   const [placement, setPlacement] = useState<RowPlacement>('end')
@@ -285,6 +304,8 @@ export function AipWorkspace({
         onReview={(row, next) => {
           setReviewing(row); setDecision(next); setReviewOpen(true)
         }}
+        onApproveSelected={mayReview && stage === 'department'
+          ? (selected) => { setApproving(selected); setApproveOpen(true) } : undefined}
         canTakeBack={mayTakeBack}
         onTakeBack={(row) => startTransition(async () => {
           const result = await takeBackPpas(aip.id, row.id)
@@ -311,6 +332,7 @@ export function AipWorkspace({
         fundLabel={fundLabel ?? null}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        onSaved={showSaved}
         onDevelopmentSaved={(id) => {
           // Whoever just saved the row may edit it; if the lock says otherwise
           // the save of the profile is refused with the reason.
@@ -332,6 +354,29 @@ export function AipWorkspace({
         departmentName={department.display_name}
         open={reopenOpen}
         onOpenChange={setReopenOpen}
+      />
+
+      <ConfirmDialog
+        open={approveOpen}
+        onOpenChange={setApproveOpen}
+        pending={pending}
+        title={approving.length === 1
+          ? 'Approve the selected PPA?' : `Approve the ${approving.length} selected PPAs?`}
+        description={`Item no. ${approving.map((row) => row.item_no).join(', ')}. An approved `
+          + 'row cannot be edited until you return it.'}
+        action="Approve"
+        onConfirm={() => startTransition(async () => {
+          const ppaIds = approving.map((row) => row.id)
+          const result = await approvePpas({ aipId: aip.id, ppaIds })
+          if (result.ok) {
+            const { approved, refused, reason } = result.data
+            setJustApproved({ page: pageRows, ids: new Set(approved) })
+            const done = `${approved.length} PPA${approved.length === 1 ? '' : 's'} approved.`
+            if (refused === 0) toast.success(done)
+            else toast.error(`${done} ${refused} could not be: ${reason}`)
+          } else toast.error(result.error)
+          setApproveOpen(false)
+        })}
       />
 
       <ConfirmDialog

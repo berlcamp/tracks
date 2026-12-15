@@ -18,4 +18,10 @@ export const reviewSchema = z
     path: ['remarks'],
   })
 
+/** Approving several rows at once. A return is never made this way: each needs its own reason. */
+export const approveManySchema = z.object({
+  aipId: z.uuid(),
+  ppaIds: z.array(z.uuid()).min(1, 'Select at least one row.').max(1000),
+})
+
 export type ReviewInput = z.infer<typeof reviewSchema>

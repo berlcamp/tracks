@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -17,7 +18,10 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ALL_AUTHORS, ALL_SECTORS, NO_AUTHOR, buildGrid, filterRows } from '@/lib/aip/grid-model'
+import {
+  ALL_AUTHORS, ALL_SECTORS, NO_AUTHOR, buildGrid, canApproveTogether, filterRows, rowStanding,
+  type RowStanding, type StandingFilter,
+} from '@/lib/aip/grid-model'
 import { REVIEW_STATUS_LABELS } from '@/lib/auth/permissions'
 import {
   CATEGORIES, CATEGORY_LABELS, CATEGORY_SHORT, profileStanding, type CategoryFilter,
@@ -65,6 +69,11 @@ export interface AipGridProps {
   onEdit?: (row: PpaRowView) => void
   onDelete?: (row: PpaRowView) => void
   onReview?: (row: PpaRowView, decision: ReviewDecision) => void
+  /**
+   * Approve the ticked rows together. Passing it puts a checkbox on every row that is
+   * waiting to be read. Only ticked rows on screen are handed over.
+   */
+  onApproveSelected?: (rows: PpaRowView[]) => void
   /** Mirrors take_back_ppas: is the row with the head, and not decided on. */
   canTakeBack?: (row: PpaRowView) => boolean
   onTakeBack?: (row: PpaRowView) => void
@@ -98,13 +107,17 @@ const HEAD = [
   { label: 'Total', hint: '(12)', className: 'w-36 text-right' },
 ]
 
+const STANDINGS: RowStanding[] = ['draft', 'pending', 'approved', 'returned']
+const standingLabel = (standing: RowStanding) =>
+  standing === 'draft' ? 'Draft' : REVIEW_STATUS_LABELS[standing]
+
 const CELL = 'border border-border/70 px-2 py-1.5 align-top'
 
 export function AipGrid({
   rows, initialSectorId, canEdit, canAddRow, canDelete, canReview = false,
   showReviewColumn = false, showAuthorColumn = false,
   showDepartmentBands = true, onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
-  canTakeBack, onTakeBack,
+  canTakeBack, onTakeBack, onApproveSelected,
 }: AipGridProps) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('all')
@@ -125,17 +138,42 @@ export function AipGrid({
   const author = showAuthorColumn && authors.some(([id]) => id === chosenAuthor)
     ? chosenAuthor : ALL_AUTHORS
 
+  // Only where the review column is, and only the standings some row here has.
+  const standings = useMemo(() => {
+    const found = new Set(rows.filter((row) => row.row_kind === 'ppa').map(rowStanding))
+    return STANDINGS.filter((value) => value !== 'draft' || found.has(value))
+  }, [rows])
+  const [chosenStanding, setStanding] = useState<StandingFilter>('all')
+  const standing = showReviewColumn && chosenStanding !== 'all' && standings.includes(chosenStanding)
+    ? chosenStanding : 'all'
+
   const isFiltered = query.trim().length > 0 || category !== 'all' || sector !== ALL_SECTORS
-    || author !== ALL_AUTHORS
+    || author !== ALL_AUTHORS || standing !== 'all'
   const filtered = useMemo(
-    () => filterRows(rows, query, category, sector, author),
-    [rows, query, category, sector, author])
+    () => filterRows(rows, query, category, sector, author, standing),
+    [rows, query, category, sector, author, standing])
   // PPAs, not headings: a heading over two sectors is in the list once for each.
   const ppaCount = (list: PpaRowView[]) => list.filter((row) => row.row_kind === 'ppa').length
   const grid = useMemo(
     () => buildGrid(filtered, { showDepartmentBands, filtered: isFiltered }),
     [filtered, showDepartmentBands, isFiltered],
   )
+
+  // A tick counts only while its row is on screen and still waiting: nobody approves a
+  // row a filter has hidden from them.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
+  const selectable = useMemo(
+    () => (onApproveSelected ? filtered.filter(canApproveTogether) : []),
+    [onApproveSelected, filtered])
+  const selected = selectable.filter((row) => ticked.has(row.id))
+  const tick = (list: PpaRowView[], on: boolean) => setTicked((current) => {
+    const next = new Set(current)
+    for (const row of list) {
+      if (on) next.add(row.id)
+      else next.delete(row.id)
+    }
+    return next
+  })
 
   // The menu column earns its place only if this viewer can do something. On a
   // returned AIP that is true for the returned rows alone, which is why canEdit
@@ -155,21 +193,33 @@ export function AipGrid({
   const menuCell = (row: PpaRowView) => {
     if (!interactive) return null
     return (
-      <td className={cn(CELL, 'pin-menu w-10 px-1')}>
-        <RowMenu
-          row={row}
-          canEditRow={canEdit(row)}
-          canModifyStructure={canAddRow}
-          canDeleteRow={canDelete ? canDelete(row) : canAddRow}
-          canReview={canReview && row.row_kind === 'ppa'}
-          onAdd={onAdd}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onReview={onReview}
-          onHistory={onHistory}
-          onProfile={onProfile}
-          onTakeBack={canTakeBack?.(row) ? onTakeBack : undefined}
-        />
+      <td className={cn(CELL, 'pin-menu px-1', onApproveSelected ? 'w-16' : 'w-10')}>
+        <div className="flex items-center gap-2">
+          {onApproveSelected ? (
+            canApproveTogether(row) ? (
+              <Checkbox
+                className="ml-1"
+                checked={ticked.has(row.id)}
+                onCheckedChange={(on) => tick([row], on === true)}
+                aria-label={`Select item ${row.item_no}`}
+              />
+            ) : <span className="ml-1 size-4 shrink-0" />
+          ) : null}
+          <RowMenu
+            row={row}
+            canEditRow={canEdit(row)}
+            canModifyStructure={canAddRow}
+            canDeleteRow={canDelete ? canDelete(row) : canAddRow}
+            canReview={canReview && row.row_kind === 'ppa'}
+            onAdd={onAdd}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onReview={onReview}
+            onHistory={onHistory}
+            onProfile={onProfile}
+            onTakeBack={canTakeBack?.(row) ? onTakeBack : undefined}
+          />
+        </div>
       </td>
     )
   }
@@ -199,7 +249,7 @@ export function AipGrid({
             </SelectContent>
           </Select>
         ) : null}
-        {showAuthorColumn && authors.length > 1 ? (
+        {showAuthorColumn && (authors.length > 1 || (canReview && authors.length > 0)) ? (
           <Select value={author} onValueChange={setAuthor}>
             <SelectTrigger className="w-52" aria-label="Filter by encoder">
               <SelectValue />
@@ -208,6 +258,19 @@ export function AipGrid({
               <SelectItem value={ALL_AUTHORS}>All encoders</SelectItem>
               {authors.map(([id, name]) => (
                 <SelectItem key={id} value={id}>{name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+        {showReviewColumn ? (
+          <Select value={standing} onValueChange={(value) => setStanding(value as StandingFilter)}>
+            <SelectTrigger className="w-48" aria-label="Filter by review status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All review statuses</SelectItem>
+              {standings.map((value) => (
+                <SelectItem key={value} value={value}>{standingLabel(value)}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -237,7 +300,21 @@ export function AipGrid({
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-muted">
             <tr>
-              {interactive ? <th className={cn(CELL, 'pin-menu w-10')}><span className="sr-only">Row actions</span></th> : null}
+              {interactive ? (
+                <th className={cn(CELL, 'pin-menu', onApproveSelected ? 'w-16 px-1' : 'w-10')}>
+                  {onApproveSelected ? (
+                    <Checkbox
+                      className="ml-1"
+                      disabled={selectable.length === 0}
+                      checked={selected.length === 0 ? false
+                        : selected.length === selectable.length ? true : 'indeterminate'}
+                      onCheckedChange={(on) => tick(selectable, on === true)}
+                      aria-label="Select every row waiting for approval"
+                    />
+                  ) : null}
+                  <span className="sr-only">Row actions</span>
+                </th>
+              ) : null}
               {showReviewColumn ? (
                 <th className={cn(CELL, 'w-28 font-semibold whitespace-nowrap')}>
                   <span className="block">Review</span>
@@ -409,6 +486,19 @@ export function AipGrid({
           </tbody>
         </table>
       </div>
+
+      {/* Follows the reader down a long grid, so the button is there at the last tick. */}
+      {onApproveSelected && selected.length > 0 ? (
+        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 self-center rounded-lg border border-border bg-background px-4 py-3 text-sm shadow-lg">
+          <span className="font-medium" aria-live="polite">
+            {selected.length} PPA{selected.length === 1 ? '' : 's'} selected
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setTicked(new Set())}>Clear</Button>
+          <Button size="sm" onClick={() => onApproveSelected(selected)}>
+            <Check className="size-4" /> Approve selected
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -564,13 +654,11 @@ function CategoryCell({ row }: { row: PpaRowView }) {
  * here is printed on the AIP form.
  */
 function ReviewBadge({ row }: { row: PpaRowView }) {
-  const status = row.review_status ?? 'pending'
-  const label = REVIEW_STATUS_LABELS[status]
+  const status = rowStanding(row)
+  const label = standingLabel(status)
 
   // Only its encoder sees a row before it is submitted to the head.
-  if (status === 'pending' && row.submitted_to_head_at === null) {
-    return <Badge variant="secondary">Draft</Badge>
-  }
+  if (status === 'draft') return <Badge variant="secondary">{label}</Badge>
   if (status === 'approved') {
     return (
       <Badge variant="outline"

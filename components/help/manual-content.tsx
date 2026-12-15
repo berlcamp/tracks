@@ -385,7 +385,8 @@ export function ManualContent() {
         <H3>Filtering</H3>
         <P>
           Use the search box, the sector filter (shown when the rows are in more than one sector)
-          and the category filter above the grid to narrow the rows. When a
+          and the category filter above the grid to narrow the rows. In a document you encode or
+          review you can also filter by review status. When a
           filter is on, subtotals are recalculated over the visible rows only and are marked
           <Ui>(filtered rows only)</Ui>, so a filtered subtotal is never mistaken for the real one.
           A heading stays visible only if a row under it still matches.
@@ -531,6 +532,11 @@ export function ManualContent() {
           <Step>For each row, open the row menu and choose <Ui>Approve</Ui> or
             <Ui>Return for revision</Ui>. Approving may carry a remark (e.g. “checked against the
             PPMP”); returning needs a reason, which the encoder sees.</Step>
+          <Step>To approve several at once, tick the box beside each row, or the box at the top for
+            every row on screen that is waiting, then choose <Ui>Approve selected</Ui>. Filter by
+            encoder or by review status first to narrow the list; rows a filter hides are never
+            approved. A row has no box if it is approved, returned, or a Development PPA whose
+            Project Profile is incomplete.</Step>
           <Step>To take back an approval, choose <Ui>Approve again</Ui> or <Ui>Return for revision</Ui>
             on the approved row. Every decision is kept in order; nothing is overwritten.</Step>
           <Step>When every row is approved, choose <Ui>Submit to Planning Office</Ui> and confirm. Until then the
