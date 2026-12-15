@@ -210,6 +210,61 @@
   }
 }
 
+/* Buttons that stay on screen.
+
+   A row's action sits in the first or last column of a table wider than the
+   screen, so it is held at that edge while the columns scroll under it: opaque
+   for that reason, and with a shadow for a border, because a collapsed border
+   does not travel with a sticky cell. A cell that spans columns is a caption, not
+   an action, and is left alone.
+
+   `.pin-actions` goes on the box around a table and holds its last column;
+   `.pin-menu` goes on the cells of a leading menu column. */
+@layer components {
+  .pin-actions tr > :last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--background);
+    box-shadow: inset 1px 0 0 var(--border);
+  }
+  .pin-actions thead.bg-muted tr > :last-child {
+    background: var(--muted);
+  }
+  .pin-menu {
+    position: sticky;
+    left: -0.25rem;
+    z-index: 1;
+    background: var(--background);
+    box-shadow: inset -1px 0 0 var(--border);
+  }
+  th.pin-menu {
+    background: var(--muted);
+  }
+
+  /* A document's title and its buttons, under the app header while a long grid
+     scrolls. Not on a phone, where it would cover half the screen. */
+  @media (min-width: 48rem) and (min-height: 36rem) {
+    .page-bar {
+      position: sticky;
+      top: 3.5rem;
+      z-index: 20;
+      margin: -0.75rem -1.5rem;
+      padding: 0.75rem 1.5rem;
+      background: var(--background);
+      box-shadow: 0 1px 0 var(--border);
+    }
+  }
+  /* The Consolidated AIP's bar holds pickers too, and wraps to three lines on a
+     narrow window. */
+  @media (max-width: 79.99rem) {
+    .page-bar-wide {
+      position: static;
+      box-shadow: none;
+    }
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Data-visualisation palette.
 

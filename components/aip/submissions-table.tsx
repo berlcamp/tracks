@@ -13,10 +13,6 @@ import type { DepartmentSubmissions } from '@/lib/aip/submissions'
 import type { AipSectorTotals, AipTotals } from '@/types/tracks'
 import { cn } from '@/lib/utils'
 
-/** Held at the right edge while the table scrolls sideways under it: in an ordinary
- *  last column the way into the document was out of sight. Opaque for that reason. */
-const PINNED = 'sticky right-0 w-28 bg-background text-right shadow-[inset_1px_0_0_var(--border)]'
-
 /**
  * One department per band, its submissions nested underneath.
  *
@@ -36,7 +32,7 @@ export function SubmissionsTable<T extends AipTotals & {
   sectorId?: string | null
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border">
+    <div className="pin-actions overflow-hidden rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -48,7 +44,7 @@ export function SubmissionsTable<T extends AipTotals & {
             <TableHead className="text-right">CO</TableHead>
             <TableHead className="text-right">Total</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead className={PINNED}><span className="sr-only">Open</span></TableHead>
+            <TableHead className="w-28 text-right"><span className="sr-only">Open</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -97,7 +93,7 @@ export function SubmissionsTable<T extends AipTotals & {
                     ) : null}
                   </div>
                 </TableCell>
-                <TableCell className={PINNED}>
+                <TableCell className="w-28 text-right">
                   <Button asChild size="sm" variant="outline">
                     <Link prefetch={false} href={(sectorId
                       ? routes.aipInSector(aip.aip_id, sectorId)

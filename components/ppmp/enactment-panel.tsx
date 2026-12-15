@@ -194,7 +194,7 @@ function LimitSearch({ enactment, ppas }: { enactment: BudgetEnactment; ppas: En
         <Input id="ppa-search" value={query} placeholder="Office, reference or description"
                onChange={(e) => setQuery(e.target.value)} />
       </div>
-      <div className="rounded-lg border border-border">
+      <div className="pin-actions overflow-hidden rounded-lg border border-border">
         <Table>
           <TableHeader>
             <TableRow>

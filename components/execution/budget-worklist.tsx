@@ -85,7 +85,7 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
         </div>
       </div>
 
-      <div className="rounded-lg border border-border">
+      <div className="pin-actions overflow-hidden rounded-lg border border-border">
         <Table>
           <TableHeader>
             <TableRow>

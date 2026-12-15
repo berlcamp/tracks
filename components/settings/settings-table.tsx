@@ -24,7 +24,7 @@ export function SettingsTable({
           <Plus className="size-4" /> {addLabel}
         </Button>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="pin-actions overflow-hidden rounded-lg border border-border">
         <Table>
           <TableHeader>
             <TableRow>

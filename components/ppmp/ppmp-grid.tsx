@@ -80,7 +80,7 @@ export function PpmpGrid({
       <table className="w-full border-collapse text-sm">
         <thead className="sticky top-0 z-10 bg-muted">
           <tr>
-            <th className={cn(CELL, 'w-10')}><span className="sr-only">Line actions</span></th>
+            <th className={cn(CELL, 'pin-menu w-10')}><span className="sr-only">Line actions</span></th>
             <HeadCell label="Reading" hint={NOT_PRINTED} className="min-w-44" />
             <HeadCell label="Encoded by" hint={NOT_PRINTED} className="min-w-36" />
             {head.map((column) => <HeadCell key={column.hint + column.label} {...column} />)}
@@ -108,7 +108,7 @@ export function PpmpGrid({
                   className={cn('hover:bg-muted/40',
                     (row.bac_status === 'returned' || row.dept_status === 'returned')
                       && 'bg-amber-500/10')}>
-                <td className={cn(CELL, 'w-10 px-1')}>
+                <td className={cn(CELL, 'pin-menu w-10 px-1')}>
                   <LineMenu
                     row={row}
                     ctx={ctx}

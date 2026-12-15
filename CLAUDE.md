@@ -970,6 +970,10 @@ type scale match.
   `globals.css`). DM Sans has no equal-width digits and no ₱, so an amount in the UI
   face does not line up. Never `font-mono` for money; that is for reference codes. In
   a table, `<Amount>` sets the centavos back without changing the text.
+- **A button in a wide table is pinned** (`globals.css`): `.pin-actions` on the box
+  around a table holds its last column, `.pin-menu` on a leading menu cell holds that
+  one, and `.page-bar` keeps a document's title and buttons under the app header.
+  A new table with a row action uses these, or the action is off screen.
 - Every `<Label>` binds to its control with `htmlFor`. A label that is only text
   above a box announces nothing to a screen reader and does not focus on click.
 

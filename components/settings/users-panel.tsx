@@ -92,7 +92,7 @@ export function UsersPanel({ users, invites, departments, selfProfileId }: {
           </Button>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="pin-actions overflow-hidden rounded-lg border border-border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -165,7 +165,7 @@ export function UsersPanel({ users, invites, departments, selfProfileId }: {
 
       <section className="flex flex-col gap-4">
         <h3 className="text-sm font-medium">Pending invitations</h3>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="pin-actions overflow-hidden rounded-lg border border-border">
           <Table>
             <TableHeader>
               <TableRow>

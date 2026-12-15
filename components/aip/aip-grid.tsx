@@ -99,9 +99,6 @@ const HEAD = [
 ]
 
 const CELL = 'border border-border/70 px-2 py-1.5 align-top'
-/** The row menu stays at the left edge while the columns scroll under it. The shadow
- *  is its border: a collapsed border does not travel with a sticky cell. */
-const PINNED = 'sticky -left-1 z-[1] shadow-[inset_-1px_0_0_var(--border)]'
 
 export function AipGrid({
   rows, initialSectorId, canEdit, canAddRow, canDelete, canReview = false,
@@ -158,7 +155,7 @@ export function AipGrid({
   const menuCell = (row: PpaRowView) => {
     if (!interactive) return null
     return (
-      <td className={cn(CELL, PINNED, 'w-10 bg-background px-1')}>
+      <td className={cn(CELL, 'pin-menu w-10 px-1')}>
         <RowMenu
           row={row}
           canEditRow={canEdit(row)}
@@ -240,7 +237,7 @@ export function AipGrid({
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-muted">
             <tr>
-              {interactive ? <th className={cn(CELL, PINNED, 'w-10 bg-muted')}><span className="sr-only">Row actions</span></th> : null}
+              {interactive ? <th className={cn(CELL, 'pin-menu w-10')}><span className="sr-only">Row actions</span></th> : null}
               {showReviewColumn ? (
                 <th className={cn(CELL, 'w-28 font-semibold whitespace-nowrap')}>
                   <span className="block">Review</span>

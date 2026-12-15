@@ -58,7 +58,7 @@ export function MonitoringReport({ rows }: { rows: MonitoringRow[] }) {
                placeholder="Filter by PPA, department or office…" className="pl-8" />
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="pin-actions overflow-x-auto rounded-lg border border-border">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-muted">
             <tr>
