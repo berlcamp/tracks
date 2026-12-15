@@ -46,6 +46,11 @@ const ROLES = [
   { name: 'Accounting Office', detail: 'Records disbursements against obligations.' },
 ]
 
+/** A letter of the name that the acronym is made from. */
+function Initial({ children }: { children: string }) {
+  return <span className="font-bold text-primary">{children}</span>
+}
+
 export default function LandingPage() {
   return (
     <div className="flex min-h-svh flex-col">
@@ -59,7 +64,20 @@ export default function LandingPage() {
               <Badge variant="secondary" className="mb-6">
                 Annual Investment Program · Local Government
               </Badge>
-              <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
+              <div className="mb-10">
+                <p className="text-5xl font-bold tracking-tight text-primary md:text-6xl">
+                  TRACKS
+                </p>
+                <p className="mt-3 text-xl font-medium text-balance md:text-2xl">
+                  <Initial>T</Initial>racking and <Initial>R</Initial>eporting
+                  of <Initial>A</Initial>ccomplishments, <Initial>C</Initial>ompliance,
+                  and <Initial>K</Initial>ey <Initial>S</Initial>ervices
+                </p>
+                <p className="mt-2 text-muted-foreground">
+                  a Results-based Management System (RbMS)
+                </p>
+              </div>
+              <h1 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
                 The AIP your office already knows — without the version numbers
                 in the filename.
               </h1>
