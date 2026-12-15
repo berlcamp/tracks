@@ -36,6 +36,7 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'aip-dept-review', title: 'The head’s review and submitting' },
       { id: 'aip-planning-review', title: 'City Planning’s review' },
       { id: 'aip-returns', title: 'Correcting returned items' },
+      { id: 'aip-forgot', title: 'If you forgot something after submitting' },
       { id: 'aip-lock', title: 'When a document is locked' },
       { id: 'aip-history', title: 'A row’s history' },
       { id: 'aip-supplemental', title: 'Supplemental AIPs' },
@@ -532,7 +533,7 @@ export function ManualContent() {
             PPMP”); returning needs a reason, which the encoder sees.</Step>
           <Step>To take back an approval, choose <Ui>Approve again</Ui> or <Ui>Return for revision</Ui>
             on the approved row. Every decision is kept in order; nothing is overwritten.</Step>
-          <Step>When every row is approved, choose <Ui>Submit to Planning Office</Ui>. Until then the
+          <Step>When every row is approved, choose <Ui>Submit to Planning Office</Ui> and confirm. Until then the
             button is unavailable and the page says <em>“Submitting opens once nothing is left
             waiting.”</em></Step>
         </Steps>
@@ -552,7 +553,7 @@ export function ManualContent() {
           <Step>If you returned anything, the document goes to <Ui>Returned for correction</Ui>, and
             only the returned rows open for the office. Three returned items out of 200 do not
             reopen the other 197.</Step>
-          <Step>When every row is approved, choose <Ui>Accept</Ui>. Until then the page says
+          <Step>When every row is approved, choose <Ui>Accept</Ui> and confirm. Until then the page says
             <em> “Accepting opens once every row has been read.”</em> Accepting freezes the rows and
             brings them into the Consolidated AIP.</Step>
         </Steps>
@@ -573,6 +574,24 @@ export function ManualContent() {
           <Step>Choose <Ui>Mark corrected</Ui> beside each item once it is fixed.</Step>
           <Step>The head approves the corrected rows and resubmits with <Ui>Submit to Planning Office</Ui>.</Step>
         </Steps>
+      </ManualSection>
+
+      <ManualSection id="aip-forgot" title="If you forgot something after submitting" audience={[DEPT, HEAD]}>
+        <P>What to do depends on how far the PPA has gone.</P>
+        <RefTable
+          caption="How to change a PPA after submitting it"
+          head={['Where it is now', 'What to do']}
+          rows={[
+            ['With the head, not yet approved', <>Choose <Ui>Take back from the head</Ui> in its row menu, edit it and submit again. <Ui>Take back</Ui> at the top takes back all your undecided rows at once.</>],
+            ['Approved by the head, AIP not yet sent to City Planning', <>Ask the head to choose <Ui>Return for revision</Ui> in its row menu and give a reason. Then edit it and submit again.</>],
+            ['AIP sent to City Planning', 'Ask City Planning to return that row. Only that row opens for editing. They can also correct it themselves.'],
+            ['AIP accepted', <>City Planning can correct it, or choose <Ui>Reopen</Ui> to send the whole AIP back to draft. The head then returns the row so you can edit it.</>],
+            ['Programme finalised', <>Nobody can edit it, unless the planning administrator first sets the programme status back to <Ui>Open for submissions</Ui> or <Ui>Consolidating</Ui>.</>],
+          ]}
+        />
+        <P>If you forgot a whole PPA and the AIP is still a draft, take nothing back: add the PPA and
+          choose <Ui>Submit to Department Head</Ui> again. Once the AIP is with City Planning, they
+          must <Ui>Reopen</Ui> it before anyone in the office can add one.</P>
       </ManualSection>
 
       <ManualSection id="aip-lock" title="When a document is locked">

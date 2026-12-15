@@ -64,6 +64,8 @@ export function AipWorkspace({
   const [decision, setDecision] = useState<ReviewDecision>('approved')
   const [reviewOpen, setReviewOpen] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
+  const [submitOpen, setSubmitOpen] = useState(false)
+  const [acceptOpen, setAcceptOpen] = useState(false)
   const [history, setHistory] = useState<PpaRowView | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [profile, setProfile] = useState<{ id: string; canEdit: boolean } | null>(null)
@@ -74,6 +76,7 @@ export function AipWorkspace({
   const programmeRows = rows.filter((row) => row.row_kind === 'ppa')
     .sort((a, b) => Number(a.item_no) - Number(b.item_no))
   const unread = programmeRows.filter((row) => row.review_status !== 'approved').length
+  const ppaCount = `${programmeRows.length} PPA${programmeRows.length === 1 ? '' : 's'}`
   const stage = reviewStage(aip.status)
   const reading = draftReading(ctx)
   // City Planning may still insert into a draft as far as the database goes, but
@@ -140,12 +143,7 @@ export function AipWorkspace({
           {maySubmit ? (
             <Button
               disabled={pending || rows.length === 0}
-              onClick={() =>
-                startTransition(async () => {
-                  const result = await submitAip(aip.id)
-                  if (result.ok) toast.success('Submitted to the City Planning Office.')
-                  else toast.error(result.error)
-                })}
+              onClick={() => setSubmitOpen(true)}
             >
               <Send className="size-4" /> Submit to Planning Office
             </Button>
@@ -160,12 +158,7 @@ export function AipWorkspace({
           {mayAccept ? (
             <Button
               disabled={pending}
-              onClick={() =>
-                startTransition(async () => {
-                  const result = await acceptAip(aip.id)
-                  if (result.ok) toast.success('Accepted into the consolidated AIP.')
-                  else toast.error(result.error)
-                })}
+              onClick={() => setAcceptOpen(true)}
             >
               <CheckCircle2 className="size-4" /> Accept
             </Button>
@@ -341,6 +334,38 @@ export function AipWorkspace({
         onOpenChange={setReopenOpen}
       />
 
+      <ConfirmDialog
+        open={submitOpen}
+        onOpenChange={setSubmitOpen}
+        pending={pending}
+        title="Submit this AIP to the City Planning Office?"
+        description={`${ppaCount} will be sent. Your office cannot edit or add rows after this `
+          + 'unless City Planning returns a row or reopens the AIP.'}
+        action="Submit"
+        onConfirm={() => startTransition(async () => {
+          const result = await submitAip(aip.id)
+          if (result.ok) toast.success('Submitted to the City Planning Office.')
+          else toast.error(result.error)
+          setSubmitOpen(false)
+        })}
+      />
+
+      <ConfirmDialog
+        open={acceptOpen}
+        onOpenChange={setAcceptOpen}
+        pending={pending}
+        title={`Accept the AIP of ${department.display_name}?`}
+        description={`${ppaCount} will be accepted into the consolidated AIP, and the office can no `
+          + 'longer edit them. To undo this, reopen the AIP.'}
+        action="Accept"
+        onConfirm={() => startTransition(async () => {
+          const result = await acceptAip(aip.id)
+          if (result.ok) toast.success('Accepted into the consolidated AIP.')
+          else toast.error(result.error)
+          setAcceptOpen(false)
+        })}
+      />
+
       <AlertDialog open={deleting !== null}
                    onOpenChange={(next) => { if (!next) setDeleting(null) }}>
         <AlertDialogContent>
@@ -380,6 +405,41 @@ export function AipWorkspace({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+function ConfirmDialog({
+  open, onOpenChange, pending, title, description, action, onConfirm,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  pending: boolean
+  title: string
+  description: string
+  action: string
+  onConfirm: () => void
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Not yet</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={pending}
+            onClick={(event) => {
+              event.preventDefault()
+              onConfirm()
+            }}
+          >
+            {action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
