@@ -1,109 +1,30 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  BAC_EMAIL, BUDGET_EMAIL, DEPARTMENT_EMAIL, OTHER_DEPARTMENT_EMAIL, pageLanded, signIn,
+  BAC_EMAIL, BUDGET_EMAIL, DEPARTMENT_EMAIL, OTHER_DEPARTMENT_EMAIL, signIn,
 } from './helpers'
+import { officeWithTwoVersions, samplePeriod } from './sample'
 
-const BANNER = 'Demo mode is on.'
 const ENCODER_EMAIL = 'cmo.encoder@tracks.local'
 const TWO_OFFICES_EMAIL = 'two.offices@tracks.local'
 const MAYORS_OFFICE = "City Mayor's Office"
 const HEALTH_OFFICE = 'City Health Office'
-const OPERATIONS = 'Maintenance and Other Operating Requirements'
+const OPERATIONS = 'Maintenance and Other Operating Expenses'
 
 /**
- * Turns the demo year on and returns its id. With `reset` the year is seeded
- * afresh, which leaves accepted documents without a plan — the state the
- * opening control exists for. Every test asks for what it needs rather than
- * relying on the one before it.
+ * The sample CY 2026 programme, reloaded, with the CMO's and the CHO's annual
+ * plans replaced by empty drafts: an approved year, accepted AIPs, and the two
+ * offices the local sign-ins belong to starting from nothing. Every test asks
+ * for what it needs rather than relying on the one before it.
  */
-async function enterDemo(page: Page, opts: { reset?: boolean } = {}): Promise<string> {
-  await signIn(page)
-  await page.goto('/settings')
-  await page.getByRole('tab', { name: 'Demo' }).click()
-  const toggle = page.getByRole('switch', { name: 'Demo mode' })
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('data-state')) === 'unchecked') await toggle.click()
-  await expect(page.getByText(BANNER, { exact: true })).toBeVisible({ timeout: 60_000 })
-
-  if (opts.reset) {
-    await page.getByRole('button', { name: 'Reset demo data' }).click()
-    await page.getByRole('button', { name: 'Reset it' }).click()
-    await expect(page.getByText('The demo year is back to its starting state.'))
-      .toBeVisible({ timeout: 90_000 })
-  }
-
-  await page.goto('/dashboard')
-  await page.getByRole('link', { name: 'Open it' }).click()
-  await page.waitForURL(/period=/)
-  return new URL(page.url()).searchParams.get('period')!
-}
-
-/**
- * The seeded CMO document is a draft, so it has no plan and cannot have one. It
- * is taken the whole way here through the same screens the office uses: the
- * head reads every row and submits, City Planning reads every row and accepts.
- * Each row is read from a fresh menu because the page revalidates under it.
- */
-async function approveEveryRow(page: Page): Promise<void> {
-  await pageLanded(page)
-  const rows = await page.getByRole('button', { name: /^Actions for item \d+$/ }).count()
-  expect(rows).toBeGreaterThan(0)
-  for (let n = 0; n < rows; n += 1) {
-    await page.getByRole('button', { name: /^Actions for item \d+$/ }).nth(n).click()
-    await page.getByRole('menuitem', { name: /^Approve/ }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Approve' }).click()
-    await expect(dialog).toBeHidden({ timeout: 30_000 })
-    await expect(page.getByText(`${n + 1} of ${rows} rows approved`)).toBeVisible({ timeout: 30_000 })
-  }
-}
-
-/** Opens encoding for whatever accepted document has no plan yet. Idempotent. */
-async function openPlans(page: Page, periodId: string): Promise<void> {
-  await signIn(page)
-  await page.goto(`/consolidated?period=${periodId}`)
-  await expect(page.getByRole('heading', { name: 'Consolidated AIP' })).toBeVisible()
-  const open = page.getByRole('button', { name: /Open PPMP/ })
-  if (await open.count() > 0) {
-    await open.click()
-    await expect(page.getByText(/Opened \d+ plans?\./)).toBeVisible({ timeout: 30_000 })
-  }
-}
-
-/** A fresh demo year with the CMO's AIP accepted and every accepted plan open. */
-async function freshCmoPlan(page: Page): Promise<string> {
-  const periodId = await enterDemo(page, { reset: true })
-
-  await signIn(page, DEPARTMENT_EMAIL)
-  await page.goto(`/aip?period=${periodId}`)
-  await page.getByRole('link', { name: 'Open', exact: true }).first().click()
-  await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
-  const aipUrl = page.url()
-  await approveEveryRow(page)
-  await page.getByRole('button', { name: 'Submit to Planning Office' }).click()
-  await expect(page.getByText('Submitted to the City Planning Office.')).toBeVisible({ timeout: 30_000 })
-
-  await signIn(page)
-  await page.goto(aipUrl)
-  await approveEveryRow(page)
-  await page.getByRole('button', { name: 'Accept' }).click()
-  await expect(page.getByText('Accepted into the consolidated AIP.')).toBeVisible({ timeout: 30_000 })
-
-  await openPlans(page, periodId)
-  return periodId
-}
-
-/** A fresh demo year with the CHO's plan open: its AIP is accepted in the seed. */
-async function freshChoPlan(page: Page): Promise<string> {
-  const periodId = await enterDemo(page, { reset: true })
-  await openPlans(page, periodId)
-  return periodId
+async function freshPlans(opts: { periodStatus?: 'consolidating' } = {}): Promise<string> {
+  return samplePeriod({ reset: true, fresh: ['CMO', 'CHO'], ...opts })
 }
 
 /** Goes from the list to one office's plan, the way a reader does. */
 async function openPlan(page: Page, periodId: string, office: string): Promise<void> {
   await page.goto(`/ppmp?period=${periodId}`)
-  await page.locator('tbody tr').filter({ hasText: office })
+  // An office may also hold a fund's plan or a supplemental's; these specs mean the annual one.
+  await page.locator('tbody tr').filter({ hasText: office }).filter({ hasText: 'Annual' })
     .getByRole('link', { name: 'Open', exact: true }).first().click()
   await page.waitForURL(/\/ppmp\/[0-9a-f-]{36}/)
 }
@@ -131,9 +52,9 @@ async function addCompleteLine(
   await page.getByRole('option', { name: 'Small Value Procurement' }).click()
   await dialog.getByLabel(/^Pre-procurement conference/).click()
   await page.getByRole('option', { name: 'No', exact: true }).click()
-  await dialog.getByLabel(/^Start of procurement/).fill('2025-02')
-  await dialog.getByLabel(/^End of procurement/).fill('2025-03')
-  await dialog.getByLabel(/^Delivery from/).fill('2025-04')
+  await dialog.getByLabel(/^Start of procurement/).fill('2026-02')
+  await dialog.getByLabel(/^End of procurement/).fill('2026-03')
+  await dialog.getByLabel(/^Delivery from/).fill('2026-04')
   await dialog.getByLabel(/^Unit cost/).fill(line.unitCost)
   await dialog.getByLabel(/^Market Scoping Checklist attached/).check()
   await dialog.getByRole('button', { name: 'Add line' }).click()
@@ -187,7 +108,7 @@ async function recordOrdinance(page: Page, periodId: string, ordinanceNo: string
   await page.getByLabel('Date enacted').fill('2025-06-30')
   await page.getByRole('button', { name: 'Record ordinance' }).click()
   await expect(page.getByText('Ordinance recorded.')).toBeVisible({ timeout: 30_000 })
-  // The demo year already holds an ordinance, and the page opens on the newest by date.
+  // The sample year already holds an ordinance, and the page opens on the newest by date.
   await page.getByRole('link', { name: new RegExp(`^${ordinanceNo} `) }).click()
   await expect(page.getByRole('heading', { name: `Limits set by ${ordinanceNo}` }))
     .toBeVisible({ timeout: 30_000 })
@@ -207,7 +128,7 @@ async function setOperationsLimit(page: Page, limit: string, reason: string): Pr
 
 /** Links the Health Office's plan to the ordinance on screen, through the confirmation. */
 async function linkHealthPlan(page: Page): Promise<void> {
-  await page.getByRole('checkbox', { name: new RegExp(`^Select ${HEALTH_OFFICE}`) }).click()
+  await page.getByRole('checkbox', { name: new RegExp(`^Select ${HEALTH_OFFICE} \\(CHO\\), Annual`) }).click()
   await page.getByRole('button', { name: /^Link to this ordinance/ }).click()
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toContainText('next submission Final')
@@ -241,39 +162,17 @@ async function bacIssues(page: Page, plan: string): Promise<void> {
   await expect(planStands(page, 'Issued')).toBeVisible({ timeout: 30_000 })
 }
 
-// PARKED (2026-12-15): every fixture here was built by resetting the demo
-// year from Settings → Demo, which 0036 removed. The suite comes back when a
-// local seed can build an approved year with accepted AIPs to open plans on.
-test.describe.fixme('procurement plans', () => {
-  // Demo mode is shared state: left on, its banner puts a second "Open" link on
-  // every page and the specs that open the first submission follow it into the
-  // wrong year. The specs here turn it on, so they turn it off again.
-  test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000' })
-    await signIn(page)
-    await page.goto('/settings')
-    await page.getByRole('tab', { name: 'Demo' }).click()
-    const toggle = page.getByRole('switch', { name: 'Demo mode' })
-    await expect(toggle).toBeVisible()
-    if ((await toggle.getAttribute('data-state')) === 'checked') await toggle.click()
-    await expect(toggle).toHaveAttribute('data-state', 'unchecked', { timeout: 60_000 })
-    await expect(page.getByText(BANNER, { exact: true })).toHaveCount(0, { timeout: 60_000 })
-    await page.close()
+test.describe('procurement plans', () => {
+  // Leave the local database holding the sample as the script builds it, with
+  // nothing a test encoded or recorded in it.
+  test.afterAll(async () => {
+    await samplePeriod({ reset: true })
   })
 
   test('a department sees its own office\'s plans and nobody else\'s', async ({ page }) => {
     test.slow()
-    const periodId = await enterDemo(page)
-
-    // The CHO's document is accepted in the demo year; opening is idempotent,
-    // so this leaves a plan for it whatever state the year was in.
-    await page.goto(`/consolidated?period=${periodId}`)
-    await expect(page.getByRole('heading', { name: 'Consolidated AIP' })).toBeVisible()
-    const open = page.getByRole('button', { name: /Open PPMP/ })
-    if (await open.count() > 0) {
-      await open.click()
-      await expect(page.getByText(/Opened \d+ plans?\./)).toBeVisible({ timeout: 30_000 })
-    }
+    // The sample opens a plan for the CHO's accepted annual AIP.
+    const periodId = await samplePeriod()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await page.goto(`/ppmp?period=${periodId}`)
@@ -286,7 +185,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('Budget sees several offices', async ({ page }) => {
     test.slow()
-    const periodId = await enterDemo(page)
+    const periodId = await samplePeriod()
 
     await signIn(page, BUDGET_EMAIL)
     await page.goto(`/ppmp?period=${periodId}`)
@@ -297,7 +196,10 @@ test.describe.fixme('procurement plans', () => {
 
   test('the administrator opens the accepted document that has no plan', async ({ page }) => {
     test.slow()
-    const periodId = await enterDemo(page, { reset: true })
+    // The sample leaves two offices' annual AIPs, its supplementals and two
+    // funds accepted with no plan.
+    const periodId = await samplePeriod({ reset: true })
+    await signIn(page)
 
     await page.goto(`/ppmp?period=${periodId}`)
     const before = await page.locator('tbody tr').count()
@@ -336,7 +238,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('a plan goes from the encoder to the head to the BAC and is issued', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshCmoPlan(page)
+    const periodId = await freshPlans()
 
     // The encoder adds a line, and the band's figure is the view's after saving.
     await signIn(page, ENCODER_EMAIL)
@@ -411,7 +313,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('a tab left on the old office is told to switch back', async ({ page, context }) => {
     test.setTimeout(300_000)
-    const periodId = await freshCmoPlan(page)
+    const periodId = await freshPlans()
 
     // Tab A opens the CMO's plan while working as the CMO…
     await signIn(page, TWO_OFFICES_EMAIL)
@@ -439,7 +341,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('a plan over its limit cannot be submitted, and the refusal names the PPA', async ({ page }) => {
     test.setTimeout(240_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
@@ -454,13 +356,13 @@ test.describe.fixme('procurement plans', () => {
     await decide(page, 1, 'Approve')
     await submitPlan(page)
     await expect(page.getByRole('alertdialog')).toContainText('Lines exceed the limit on', { timeout: 30_000 })
-    await expect(page.getByRole('alertdialog')).toContainText(/1000-000-2-1-01-\d{3}-002 \(programmed 999999999\.00, limit /)
+    await expect(page.getByRole('alertdialog')).toContainText(/SAMPLE-CHO-02 \(programmed 999999999\.00, limit /)
     await expect(planStands(page, 'Draft')).toBeVisible({ timeout: 30_000 })
   })
 
   test('a line by administration takes no mode and no procurement months', async ({ page }) => {
     test.setTimeout(180_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
@@ -489,14 +391,14 @@ test.describe.fixme('procurement plans', () => {
 
   test('a new line starts from the one before it, and lands where it was asked', async ({ page }) => {
     test.setTimeout(240_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
 
     // The first line under a PPA takes column (7) from the PPA.
     await band(page, OPERATIONS).getByRole('button', { name: 'Add line' }).click()
-    await expect(page.getByRole('dialog').getByLabel(/^Source of funds/)).toHaveValue('GF')
+    await expect(page.getByRole('dialog').getByLabel(/^Source of funds/)).toHaveValue('General Fund')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
 
     await addCompleteLine(page, OPERATIONS, { description: 'First line', quantity: '1', unitCost: '10' })
@@ -508,10 +410,10 @@ test.describe.fixme('procurement plans', () => {
     await page.getByRole('button', { name: 'Actions for line 1', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Add line below' }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByLabel(/^Start of procurement/)).toHaveValue('2025-02')
-    await expect(dialog.getByLabel(/^Delivery from/)).toHaveValue('2025-04')
+    await expect(dialog.getByLabel(/^Start of procurement/)).toHaveValue('2026-02')
+    await expect(dialog.getByLabel(/^Delivery from/)).toHaveValue('2026-04')
     await expect(dialog.getByLabel(/^Mode of procurement/)).toContainText('Small Value Procurement')
-    await expect(dialog.getByLabel(/^Source of funds/)).toHaveValue('GF')
+    await expect(dialog.getByLabel(/^Source of funds/)).toHaveValue('General Fund')
     await expect(dialog.getByLabel(/^Quantity/)).toHaveValue('')
     await dialog.getByLabel(/^General description/).fill('Middle line')
     await dialog.getByLabel(/^Quantity/).fill('1')
@@ -544,7 +446,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('withdrawing an approval thaws a frozen line', async ({ page }) => {
     test.setTimeout(240_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
@@ -568,7 +470,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('a trail that cannot be read says so', async ({ page }) => {
     test.setTimeout(180_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
@@ -586,7 +488,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('the head deletes a line the BAC returned, and only that one', async ({ page }) => {
     test.setTimeout(300_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
@@ -631,7 +533,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('an update takes the next number, and a changed line needs its basis', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     // A plan issued as No. 1.
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
@@ -716,7 +618,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('Budget records an ordinance, sets a limit and links a plan, and the next submission is Final', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await recordOrdinance(page, periodId, 'AO-E2E-1')
     await setOperationsLimit(page, '5000', 'The Council cut this line.')
@@ -749,7 +651,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('an issued Indicative plan with an ordinance linked prompts the head to start the update', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
@@ -771,7 +673,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('an issued plan left over its limit shows a warning naming the PPA', async ({ page }) => {
     test.setTimeout(480_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
 
     // Enacted at 50,000 and linked while a draft, so the plan is issued as a Final…
     await recordOrdinance(page, periodId, 'AO-E2E-3')
@@ -802,48 +704,38 @@ test.describe.fixme('procurement plans', () => {
     await expect(planStands(page, 'Issued')).toBeVisible()
   })
 
-  test('a plan that cannot be read is not found, a hidden demo plan included', async ({ page }) => {
+  test('a plan that cannot be read is not found', async ({ page }) => {
     test.setTimeout(180_000)
-    const periodId = await freshChoPlan(page)
+    await samplePeriod()
     await signIn(page)
-    await openPlan(page, periodId, HEALTH_OFFICE)
-    const plan = page.url()
 
     // The skeleton is already streaming when the plan turns out not to be there, so the
-    // response is a 200 that says "not found". What it must not do is show the plan.
-    const notFound = page.getByText('This page could not be found')
+    // response is a 200 that says "not found". What it must not do is show a plan.
     await page.goto('/ppmp/00000000-0000-4000-8000-000000000000')
-    await expect(notFound).toBeVisible()
-
-    await page.goto('/settings')
-    await page.getByRole('tab', { name: 'Demo' }).click()
-    const toggle = page.getByRole('switch', { name: 'Demo mode' })
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('data-state', 'unchecked', { timeout: 60_000 })
-    await expect(async () => {
-      await page.goto(plan)
-      await expect(notFound).toBeVisible({ timeout: 3_000 })
-    }).toPass({ timeout: 30_000 })
-    await expect(page.getByText(HEALTH_OFFICE)).toHaveCount(0)
+    await expect(page.getByText('This page could not be found')).toBeVisible()
+    await expect(page.getByLabel('Where this plan stands')).toHaveCount(0)
   })
 
   test('an issued plan and each of its versions download as the form, and an unreadable one is 404', async ({ page }) => {
     test.setTimeout(180_000)
-    const periodId = await enterDemo(page)
-    await openPlan(page, periodId, "City Administrator's Office")
+    const periodId = await samplePeriod()
+    const office = await officeWithTwoVersions()
+    await signIn(page)
+    await openPlan(page, periodId, office.name)
     const id = page.url().match(/\/ppmp\/([0-9a-f-]{36})/)![1]!
 
+    // The first export of a run compiles the route on a dev server.
     const [plan] = await Promise.all([
-      page.waitForEvent('download'),
+      page.waitForEvent('download', { timeout: 90_000 }),
       page.getByRole('link', { name: 'Export to Excel' }).click(),
     ])
-    expect(plan.suggestedFilename()).toMatch(/^PPMP No 2 Final FY\d{4} CAdmO\.xlsx$/)
+    expect(plan.suggestedFilename()).toBe(`PPMP No 2 Final FY2026 ${office.code}.xlsx`)
 
     const [first] = await Promise.all([
-      page.waitForEvent('download'),
+      page.waitForEvent('download', { timeout: 90_000 }),
       page.getByRole('link', { name: 'Export No. 1 to Excel' }).click(),
     ])
-    expect(first.suggestedFilename()).toMatch(/^PPMP No 1 Indicative FY\d{4} CAdmO\.xlsx$/)
+    expect(first.suggestedFilename()).toBe(`PPMP No 1 Indicative FY2026 ${office.code}.xlsx`)
 
     for (const path of [
       '/api/ppmp/00000000-0000-4000-8000-000000000000/export',
@@ -857,7 +749,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('the BAC opens on the plans awaiting it, and clearing the filter shows every office with its subtotal', async ({ page }) => {
     test.setTimeout(600_000)
-    const periodId = await freshCmoPlan(page)
+    const periodId = await freshPlans()
 
     // The CHO's plan goes to the BAC; the CMO's stays a draft.
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
@@ -893,7 +785,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('a resubmitted plan whose corrected line still reads returned stays in the queue', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
     const plan = page.url()
@@ -927,7 +819,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('an update resubmitted unchanged is in the queue with nothing unread', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
     const plan = page.url()
@@ -969,7 +861,7 @@ test.describe.fixme('procurement plans', () => {
 
   test('the head recalls a submitted plan and can change it again', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    const periodId = await freshPlans()
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
     await headSubmitsOneLine(page, page.url(), { description: 'A line taken back', unitCost: '100' })
@@ -997,7 +889,10 @@ test.describe.fixme('procurement plans', () => {
 
   test('reopening the AIP freezes its plan, and the plan says why', async ({ page }) => {
     test.setTimeout(420_000)
-    const periodId = await freshChoPlan(page)
+    // City Planning reopens only while the programme is still with it, so the
+    // year is taken back to Consolidating, as the administrator does when paper
+    // comes back. The plan stays open; reopening the AIP is what freezes it.
+    const periodId = await freshPlans({ periodStatus: 'consolidating' })
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await openPlan(page, periodId, HEALTH_OFFICE)
