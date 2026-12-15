@@ -44,13 +44,12 @@ export function SubmissionsTable<T extends AipTotals & {
             <TableHead className="text-right">CO</TableHead>
             <TableHead className="text-right">Total</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead className="w-24" />
           </TableRow>
         </TableHeader>
         <TableBody>
           {groups.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={9} className="py-14 text-center text-muted-foreground">
+              <TableCell colSpan={8} className="py-14 text-center text-muted-foreground">
                 {emptyMessage}
               </TableCell>
             </TableRow>
@@ -59,7 +58,16 @@ export function SubmissionsTable<T extends AipTotals & {
             group.submissions.map((aip, index) => (
               <TableRow key={aip.aip_id}>
                 <TableCell className={cn('font-medium', index > 0 && 'pl-8 text-muted-foreground')}>
-                  {index === 0 ? aip.department_name : ''}
+                  {index === 0 ? <span className="block">{aip.department_name}</span> : null}
+                  {/* Under the name, not in a last column: the table scrolls
+                      sideways, and there it was out of sight. */}
+                  <Button asChild size="sm" variant="outline" className={cn(index === 0 && 'mt-1.5')}>
+                    <Link prefetch={false} href={(sectorId
+                      ? routes.aipInSector(aip.aip_id, sectorId)
+                      : routes.aip(aip.aip_id)) as never}>
+                      Open <ArrowRight className="size-4" />
+                    </Link>
+                  </Button>
                 </TableCell>
                 <TableCell className={index > 0 ? 'text-muted-foreground' : undefined}>
                   {submissionLabel(aip)}
@@ -92,15 +100,6 @@ export function SubmissionsTable<T extends AipTotals & {
                       </Badge>
                     ) : null}
                   </div>
-                </TableCell>
-                <TableCell>
-                  <Button asChild size="sm" variant="ghost">
-                    <Link prefetch={false} href={(sectorId
-                      ? routes.aipInSector(aip.aip_id, sectorId)
-                      : routes.aip(aip.aip_id)) as never}>
-                      Open <ArrowRight className="size-4" />
-                    </Link>
-                  </Button>
                 </TableCell>
               </TableRow>
             )))}
