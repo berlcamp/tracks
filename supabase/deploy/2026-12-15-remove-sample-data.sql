@@ -1,8 +1,7 @@
 -- 2026-12-15-remove-sample-data.sql — takes out what
 -- 2026-12-15-sample-data-cy2026.sql put in, and nothing else.
 --
--- Settings → Data would do it too, but it deletes every document in every year,
--- real ones included. This deletes only:
+-- This deletes only:
 --   * documents whose every PPA row carries a SAMPLE- reference code (a
 --     document holding one real row is left whole, and listed below);
 --   * their plans, lines, reviews and versions, and the money against them;

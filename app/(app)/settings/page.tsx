@@ -6,7 +6,6 @@ import { DepartmentsPanel } from '@/components/settings/departments-panel'
 import { PeriodsPanel } from '@/components/settings/periods-panel'
 import { UsersPanel } from '@/components/settings/users-panel'
 import { StatutoryFundsPanel } from '@/components/settings/statutory-funds-panel'
-import { DeleteDataPanel } from '@/components/settings/delete-data-panel'
 import { ProcurementModesPanel } from '@/components/settings/procurement-modes-panel'
 import { listFundsWithDepartments } from '@/lib/data/statutory'
 import { listProcurementModes } from '@/lib/data/ppmp'
@@ -68,7 +67,6 @@ export default async function SettingsPage() {
           <TabsTrigger value="modes">Procurement modes</TabsTrigger>
           <TabsTrigger value="periods">AIP periods</TabsTrigger>
           <TabsTrigger value="users">Access</TabsTrigger>
-          {session.isSuperAdmin ? <TabsTrigger value="data">Data</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="sectors" className="mt-5">
@@ -99,11 +97,6 @@ export default async function SettingsPage() {
             selfProfileId={session.profile.id}
           />
         </TabsContent>
-        {session.isSuperAdmin ? (
-          <TabsContent value="data" className="mt-5">
-            <DeleteDataPanel />
-          </TabsContent>
-        ) : null}
       </Tabs>
     </div>
   )

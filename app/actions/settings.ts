@@ -262,36 +262,6 @@ export async function updateRoleAssignment(input: unknown): Promise<ActionResult
   }
 }
 
-/**
- * Empty the programme: every department document in every period, and
- * everything recorded against them. Sectors, departments, statutory funds,
- * periods and access are kept. Super administrator only, and the database
- * checks both that and the typed word again — this is a convenience check.
- */
-export async function deleteProgrammeData(
-  confirm: string,
-): Promise<ActionResult<{ aips: number; ppas: number }>> {
-  try {
-    const session = await requireSession()
-    if (!session.isSuperAdmin) {
-      throw new Error('Only the super administrator can delete the programme data.')
-    }
-    if (confirm !== 'DELETE') throw new Error('Type DELETE to confirm.')
-    const supabase = await createClient()
-
-    const { data, error } = await supabase.rpc('delete_programme_data', {
-      p_confirm: confirm,
-    })
-    if (error) throw new Error(error.message)
-
-    revalidatePath('/', 'layout')
-    const counts = (data ?? {}) as { aips?: number; ppas?: number }
-    return { ok: true, data: { aips: counts.aips ?? 0, ppas: counts.ppas ?? 0 } }
-  } catch (error) {
-    return fail(error)
-  }
-}
-
 export async function setUserStatus(
   roleId: string,
   status: 'active' | 'inactive',

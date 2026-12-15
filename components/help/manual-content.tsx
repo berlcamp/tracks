@@ -83,7 +83,6 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'settings-funds', title: 'Statutory funds and procurement modes' },
       { id: 'settings-access', title: 'Access: inviting and managing people' },
       { id: 'settings-act-as', title: 'Testing as another role' },
-      { id: 'settings-data', title: 'Deleting programme data' },
     ],
   },
   {
@@ -1058,20 +1057,6 @@ export function ManualContent() {
           <p>Testing changes what you may do, not where it is saved. Approvals, edits and payments
             are kept, under your own name and the role you were testing as.</p>
         </Callout>
-      </ManualSection>
-
-      <ManualSection id="settings-data" title="Deleting programme data" audience={['Super administrator']}>
-        <Callout kind="warning" title="This cannot be undone">
-          <p>
-            <Ui>Delete everything</Ui> under <Ui>Settings</Ui> → <Ui>Data</Ui> deletes every
-            department document in every year and everything recorded against
-            them, and sets every period back to <Ui>Open for submissions</Ui>. You must type
-            <Kbd>DELETE</Kbd> to confirm.
-          </p>
-        </Callout>
-        <P>It keeps sectors, departments, statutory funds, periods and access, and it never deletes
-          the audit log or row history. Uploaded council scans stay in storage. Only a super
-          administrator sees this tab.</P>
       </ManualSection>
 
       {/* ------------------------------------------------------------------ */}

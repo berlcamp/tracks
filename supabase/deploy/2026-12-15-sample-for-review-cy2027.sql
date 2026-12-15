@@ -1,6 +1,6 @@
 -- 2026-12-15-sample-for-review-cy2027.sql — a CY 2027 programme waiting for the
--- City Planning Sector Officers. ONE-OFF: paste it into the SQL Editor after
--- 2026-12-15-clear-all-data.sql.
+-- City Planning Sector Officers. ONE-OFF: paste it into the SQL Editor while
+-- CY 2027 holds no document.
 --
 -- What it builds, in the CY 2027 period (created if there is none):
 --   * every active office EXCEPT City Planning (CPDSO), whose AIP is typed in

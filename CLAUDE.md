@@ -324,14 +324,12 @@ role in any office.
   invitation could never be claimed and sat "pending" in Settings forever.
   `0021` retired the stranded ones and `claim_invite()` now supersedes any
   pending invitation for a bound address on every sign-in.
-- **`delete_programme_data('DELETE')` is the super administrator's alone**
-  (`global_role = 'super_admin'`, not `planning_admin`), from Settings → Data
-  behind a type-DELETE confirmation. It deletes every department document in
-  every period, and everything hanging off them, and sets every
-  period back to `open`. It keeps sectors, departments, statutory funds,
-  periods and access — and never `audit_logs` or `ppa_revisions`, which nobody
-  may delete; it writes `DATA_DELETED` to the audit log. Uploaded council
-  documents in storage are left where they are.
+- **The application cannot delete the programme** (`0042` dropped
+  `delete_programme_data` and Settings → Data, at the office's request). Do not bring
+  it back. Entries are removed by a script run by hand in the SQL Editor:
+  `supabase/deploy/remove-test-data.sql` takes out what is marked TEST, as often as
+  needed, and nothing else. Neither it nor the older scripts touch `audit_logs`
+  or `ppa_revisions`.
 
 ## City Planning edits, and the trail says so
 
@@ -812,7 +810,7 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
 - **`/ppmp` follows `/aip`** and opens on the current programme, reaching other
   years through the picker. `/ppmp/consolidated` is read-only, banded by office
   with figures from `v_ppmp_period_totals`, and is the BAC's queue.
-  `delete_programme_data` deletes the plans first, because the `RESTRICT` keys
+  A script that deletes a document deletes its plan first, because the `RESTRICT` keys
   would refuse it otherwise. `ppmp_item_revisions` survives it. `procurement_modes` is reference data under Settings; the seed list in
   `0023` is to be checked against the RA 12009 IRR before release.
 
@@ -832,7 +830,7 @@ Demonstrations now use a sample programme in CY 2026, loaded by
 nothing hides it; it is marked instead: every reference starts `SAMPLE-` and
 the people on it are `(sample)` profiles with no sign-in.
 `2026-12-15-remove-sample-data.sql` takes out exactly that, and leaves real
-documents alone, which Settings → Data would not.
+documents alone.
 
 **Which year a screen opens on.** The AIP screens (Submissions, Consolidated
 AIP, the deck) open on the latest year, where encoding happens. The execution
@@ -991,7 +989,7 @@ npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
 npm test             # 362 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 798 SQL tests against a throwaway Postgres.app database
+npm run test:db      # 803 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
 npm run test:e2e     # 93 Playwright tests against the local stack (2 skip themselves on a fresh stack)

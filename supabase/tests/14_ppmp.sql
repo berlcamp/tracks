@@ -2778,9 +2778,7 @@ select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------
 -- P2l. MUST STAY LAST: wipes the programme.
-select tracks_test.login('99999999-0000-0000-0000-000000000009'::uuid);
-select tracks.delete_programme_data('DELETE');
-select tracks_test.logout();
+\ir wipe.sql
 select tracks_test.ok(
   (select count(*) = 0 from tracks.ppmp_items)
   and (select count(*) = 0 from tracks.ppmps)

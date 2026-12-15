@@ -61,7 +61,7 @@ update tracks.user_roles set role = 'dept_encoder'
 select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------
--- 93-94. delete_programme_data()
+-- 93-94. The application cannot empty the programme
 -- ---------------------------------------------------------------------------
 
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -86,21 +86,12 @@ grant select on wipe_baseline to authenticated;
 select tracks_test.ok((select aips from wipe_baseline) > 0,
   '93a. There is a programme to delete');
 
-select tracks_test.login(:PLAN_ADMIN::uuid);
-select tracks_test.throws(
-  $$select tracks.delete_programme_data('DELETE')$$,
-  '93b. The planning administrator cannot delete the programme data');
-select tracks_test.logout();
+select tracks_test.eq(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'tracks' and p.proname = 'delete_programme_data'),
+  0, '93b. Nothing the application can call deletes the programme (0042)');
 
-select tracks_test.login(:SUPER::uuid);
-select tracks_test.throws(
-  $$select tracks.delete_programme_data('delete')$$,
-  '93c. Not without the word DELETE, exactly');
-select tracks_test.throws(
-  $$select tracks.delete_programme_data(null)$$,
-  '93d. Nor with nothing');
-select tracks.delete_programme_data('DELETE');
-select tracks_test.logout();
+\ir wipe.sql
 
 select tracks_test.eq((select count(*) from tracks.aips), 0::bigint,
   '94a. Every department document is gone');
@@ -129,6 +120,3 @@ select tracks_test.ok(
 select tracks_test.ok(
   (select count(*) from tracks.ppa_revisions) >= (select revisions from wipe_baseline),
   '94g. The revision trail is not erased');
-select tracks_test.ok(
-  exists (select 1 from tracks.audit_logs where action = 'DATA_DELETED'),
-  '94h. The deletion is in the audit log');

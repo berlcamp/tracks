@@ -41,8 +41,9 @@ select tracks_test.ok(not tracks.is_super_admin() and not tracks.is_planning()
   and not tracks.has_role(array['budget']), 'A2c. and nothing else passes');
 select tracks_test.ok(not tracks.can_edit_ppa(:A_PPA::uuid),
   'A2d. so the submission lock holds against a super administrator');
-select tracks_test.throws('select tracks.delete_programme_data(''DELETE'')',
-  'A2e. and the programme data cannot be deleted');
+select tracks_test.throws(
+  'select tracks.set_period_status((select id from tracks.aip_periods limit 1), ''closed'')',
+  'A2e. and the year''s status cannot be moved');
 
 select tracks_test.acting('planning_staff');
 select tracks_test.eq(tracks.current_department_id(), null::uuid, 'A3a. A city-wide role has no office');
