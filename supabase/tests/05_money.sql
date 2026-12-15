@@ -73,6 +73,15 @@ select tracks_test.eq(
 -- 17. Obligations and disbursements
 -- ---------------------------------------------------------------------------
 
+-- An allotment needs an approved year and an accepted document (0039). Both are put
+-- back afterwards, because the suites that follow go on encoding in this year.
+create temporary table before_allotting as
+select a.id as aip_id, a.status as aip_status, per.id as period_id, per.status as period_status
+  from tracks.ppas p join tracks.aips a on a.id = p.aip_id
+  join tracks.aip_periods per on per.id = a.period_id where p.id = :PPA_1::uuid;
+update tracks.aips a set status = 'accepted' from before_allotting b where a.id = b.aip_id;
+update tracks.aip_periods per set status = 'approved' from before_allotting b where per.id = b.period_id;
+
 select tracks_test.login(:BUDGET::uuid);
 insert into tracks.allotments (id, ppa_id, amount, allotment_date, reference_no)
 values ('b0000000-0000-0000-0000-000000000001', :PPA_1::uuid, 60000000, '2027-01-05', 'ALL-2027-001');
@@ -82,6 +91,9 @@ values (:PPA_1::uuid, 20000000, '2027-07-05', 'ALL-2027-088');
 insert into tracks.obligations (id, ppa_id, obr_no, obligation_date, payee, amount)
 values ('c0000000-0000-0000-0000-000000000001', :PPA_1::uuid, 'OBR-2027-0001', '2027-02-01', 'Payroll', 30000000);
 select tracks_test.logout();
+update tracks.aips a set status = b.aip_status from before_allotting b where a.id = b.aip_id;
+update tracks.aip_periods per set status = b.period_status from before_allotting b where per.id = b.period_id;
+drop table before_allotting;
 
 select tracks_test.eq(
   (select allotted from tracks.v_ppa_financials where ppa_id = :PPA_1::uuid),

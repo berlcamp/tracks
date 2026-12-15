@@ -4,9 +4,12 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { requireRole } from '@/lib/auth/session'
 import { createClient } from '@/lib/supabase/server'
+import { allotmentBlockedReason } from '@/lib/auth/permissions'
+import { getPeriods } from '@/lib/data/aip'
 import { getPpaLedger } from '@/lib/data/execution'
 import { PpaLedgerPanel } from '@/components/execution/ppa-ledger-panel'
 import { routes } from '@/lib/routes'
+import type { AipStatus } from '@/types/tracks'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,10 +30,10 @@ export default async function BudgetPpaPage({
   const { id } = await params
   const supabase = await createClient()
 
-  const [{ data: ppa }, ledger] = await Promise.all([
+  const [{ data: ppa }, ledger, periods] = await Promise.all([
     supabase
     .from('v_ppa_rows')
-    .select('id, description, department_name, item_no, amount_total')
+    .select('id, description, department_name, item_no, amount_total, aip_status, period_id')
     .eq('id', id)
     .maybeSingle<{
       id: string
@@ -38,11 +41,15 @@ export default async function BudgetPpaPage({
       department_name: string
       item_no: number
       amount_total: number
+      aip_status: AipStatus
+      period_id: string
     }>(),
     getPpaLedger(id),
+    getPeriods(),
   ])
 
   if (!ppa) notFound()
+  const period = periods.find((p) => p.id === ppa.period_id)
 
   return (
     <div className="flex flex-col gap-5">
@@ -63,6 +70,7 @@ export default async function BudgetPpaPage({
         role={session.role}
         isSuperAdmin={session.isSuperAdmin}
         canRecordMoney
+        allotmentBlocked={allotmentBlockedReason(period?.status ?? 'open', ppa.aip_status)}
       />
     </div>
   )

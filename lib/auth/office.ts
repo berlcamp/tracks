@@ -27,6 +27,8 @@ export const OFFICE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
  */
 export function officeSwitchDestination(pathname: string): string {
   const section = pathname.split('/').filter(Boolean)[0]
+  // /planning is only a prefix: the section it has is the reports.
+  if (section === 'planning') return '/planning/reports'
   return section ? `/${section}` : '/dashboard'
 }
 

@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  allotmentBlockedReason,
   canDeleteRow, canEditPpa, canFinalizePeriod, canModifyStructure, canReviewPpa,
   canAccept, canReopen, canSeeReviewColumn, canSetPeriodStatus,
   canSubmit, contextForRow, draftReading, lockOf, ownsRow, reviewStage, ROLE_LABELS,
@@ -359,5 +360,16 @@ describe('lockOf', () => {
 describe('role labels', () => {
   it('names the BAC Secretariat', () => {
     expect(ROLE_LABELS.bac_secretariat).toBe('BAC Secretariat')
+  })
+})
+
+describe('allotmentBlockedReason', () => {
+  it('opens only for an accepted document in an approved or closed year', () => {
+    expect(allotmentBlockedReason('approved', 'accepted')).toBeNull()
+    expect(allotmentBlockedReason('closed', 'accepted')).toBeNull()
+    for (const status of ['open', 'consolidating', 'for_ldc', 'for_mayor', 'for_council'] as const) {
+      expect(allotmentBlockedReason(status, 'accepted')).toMatch(/not approved yet/)
+    }
+    expect(allotmentBlockedReason('approved', 'submitted')).toMatch(/not accepted/)
   })
 })

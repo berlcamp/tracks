@@ -32,7 +32,7 @@ interface UserRow {
   role: UserRole
   status: 'active' | 'inactive'
   department_id: string | null
-  profile: { id: string; email: string; full_name: string } | null
+  profile: { id: string; email: string; full_name: string; global_role: 'super_admin' | 'user' } | null
 }
 
 interface InviteRow {
@@ -140,18 +140,21 @@ export function UsersPanel({ users, invites, departments, selfProfileId }: {
                         Add office
                       </Button>
                     ) : null}
-                    <Button
-                      size="sm" variant="ghost" disabled={pending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          const next = user.status === 'active' ? 'inactive' : 'active'
-                          const result = await setUserStatus(user.id, next)
-                          if (result.ok) toast.success(next === 'active' ? 'Reactivated.' : 'Deactivated.')
-                          else toast.error(result.error)
-                        })}
-                    >
-                      {user.status === 'active' ? 'Deactivate' : 'Reactivate'}
-                    </Button>
+                    {/* A super administrator is never switched off from here. */}
+                    {user.profile?.global_role !== 'super_admin' || user.status === 'inactive' ? (
+                      <Button
+                        size="sm" variant="ghost" disabled={pending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            const next = user.status === 'active' ? 'inactive' : 'active'
+                            const result = await setUserStatus(user.id, next)
+                            if (result.ok) toast.success(next === 'active' ? 'Reactivated.' : 'Deactivated.')
+                            else toast.error(result.error)
+                          })}
+                      >
+                        {user.status === 'active' ? 'Deactivate' : 'Reactivate'}
+                      </Button>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ))}

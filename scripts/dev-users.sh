@@ -97,5 +97,26 @@ SQL
 printf '  %-26s %-16s %s\n' "$TWO_EMAIL" "dept_encoder" "CMO"
 printf '  %-26s %-16s %s\n' "" "dept_head" "CHO"
 
+# A super administrator, for testing the role switcher. Not for testing a lock
+# with the switcher off: it passes every check.
+SUPER_EMAIL="super@tracks.local"
+SUPER_NAME="Suri Super"
+curl -s -X POST "$API/auth/v1/admin/users" \
+  -H "apikey: $SERVICE_ROLE" -H "Authorization: Bearer $SERVICE_ROLE" \
+  -H "Content-Type: application/json" \
+  -d "{\"email\":\"$SUPER_EMAIL\",\"password\":\"$PASSWORD\",\"email_confirm\":true,\"user_metadata\":{\"full_name\":\"$SUPER_NAME\"}}" \
+  > /dev/null
+PGPASSWORD=postgres psql -h 127.0.0.1 -p "$DB_PORT" -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -q -v email="$SUPER_EMAIL" -v name="$SUPER_NAME" <<'SQL'
+insert into tracks.profiles (email, full_name, global_role)
+values (:'email', :'name', 'super_admin')
+on conflict (email) do nothing;
+
+insert into tracks.user_roles (profile_id, role)
+select id, 'planning_admin' from tracks.profiles where email = :'email'
+on conflict (profile_id) where department_id is null do nothing;
+SQL
+printf '  %-26s %-16s %s\n' "$SUPER_EMAIL" "super_admin" "city-wide"
+
 echo
 echo "Sign in at http://localhost:3000/login — the Local development panel lists them."

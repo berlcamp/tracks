@@ -416,3 +416,20 @@ export function canOpenPpmp(role: UserRole | null, isSuperAdmin: boolean): boole
 export function canRecordEnactment(role: UserRole | null, isSuperAdmin: boolean): boolean {
   return isSuperAdmin || role === 'budget' || role === 'planning_admin'
 }
+
+/**
+ * Why nothing can be allotted to a PPA yet, or null when it can. Mirrors
+ * tracks.allotments_require_approval: the year approved (or closed since) AND the
+ * PPA's own document accepted.
+ */
+export function allotmentBlockedReason(
+  periodStatus: PeriodStatus, aipStatus: AipStatus,
+): string | null {
+  if (periodStatus !== 'approved' && periodStatus !== 'closed') {
+    return 'This year\u2019s AIP is not approved yet. Allotments open once it is.'
+  }
+  if (aipStatus !== 'accepted') {
+    return 'City Planning has not accepted this PPA\u2019s document yet, so nothing can be allotted to it.'
+  }
+  return null
+}

@@ -65,6 +65,7 @@ Creates one sign-in per role, all with the password `localdev12345`:
 | Email | Role | Scope |
 |---|---|---|
 | `planning@tracks.local` | City Planning Administrator | city-wide |
+| `super@tracks.local` | Super Administrator | city-wide — tests as any role from the header |
 | `planstaff@tracks.local` | City Planning Sector Officer | city-wide |
 | `budget@tracks.local` | Budget Office | city-wide |
 | `accounting@tracks.local` | Accounting Office | city-wide |
@@ -83,8 +84,8 @@ Each account is granted its role the way production does it: an invitation in
 `tracks.invites`, claimed by `tracks.claim_invite()` on first sign-in. There is
 no local-only back door, so what you exercise here is the real provisioning path.
 
-**None of them is a `super_admin`** — that would bypass every role check and make
-the set useless for testing. (The seeded `berlcamp@gmail.com` profile is one, and
+**Only `super@tracks.local` is a `super_admin`.** It bypasses every role check, so use
+it to test the role switcher, and the others to test the roles. (The seeded `berlcamp@gmail.com` profile is one, and
 stays unbound until you sign into it with Google.)
 
 The script refuses to run against anything but a localhost Supabase, and is safe
@@ -110,9 +111,9 @@ no role, and zero rows from every table — which is the system working, not a b
 ## Tests
 
 ```bash
-npm test          # 352 unit tests (exporter, template fidelity, grid layout, PPMP)
-npm run test:db   # 721 SQL tests
-npm run test:e2e  # 88 Playwright tests (needs db:start and db:users)
+npm test          # 354 unit tests (exporter, template fidelity, grid layout, PPMP)
+npm run test:db   # 741 SQL tests
+npm run test:e2e  # 92 Playwright tests (needs db:start and db:users)
 ```
 
 Uses your local Postgres.app on a throwaway `tracks_test` database and stubs
@@ -125,6 +126,8 @@ Supabase's `auth`/`storage` schemas, so it is independent of the Docker stack.
 | `05_money.sql` | generated totals, department/sector/grand rollups, allotment vs obligation vs disbursement, the group tree, supplementals |
 | `14_ppmp.sql` | the PPMP: lock table, every role, opening, limits at submit and issue, snapshots, enactments, both resets |
 | `18_ppa_sector.sql` | the sector of a PPA: required, refused on a heading, an office in two sectors, numbering, totals |
+| `19_allotment_gate.sql` | no allotment before the year is approved and the document accepted |
+| `20_act_as.sql` | a super administrator testing as a role, and the header forged by anyone else |
 | `aip-template.test.ts` | the generated workbook against the real form's geometry |
 | `aip-workbook.test.ts` | band rows, group rows, blanks, subtotals, department scope, supplementals |
 | `aip-assemble.test.ts` | folding view rows into the export shape |

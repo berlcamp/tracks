@@ -81,6 +81,7 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'settings-periods', title: 'AIP periods' },
       { id: 'settings-funds', title: 'Statutory funds and procurement modes' },
       { id: 'settings-access', title: 'Access: inviting and managing people' },
+      { id: 'settings-act-as', title: 'Testing as another role' },
       { id: 'settings-data', title: 'Deleting programme data' },
     ],
   },
@@ -924,6 +925,11 @@ export function ManualContent() {
             [<Ui key="d">Record disbursement</Ui>, ACCT, 'Date, Amount, DV no., Check / ADA no., Against obligation, Payee, Particulars. A payment left “Not linked to an OBR” still counts toward the total but cannot be matched to an obligation.'],
           ]}
         />
+        <Callout kind="note" title="When allotments open">
+          <p>An allotment can be recorded only when the year&apos;s AIP is <Ui>Approved</Ui> and City
+            Planning has accepted the document the PPA is in. Until then the <Ui>Allotments</Ui> tab
+            says which of the two is missing. Allotments already recorded stay as they are.</p>
+        </Callout>
         <Callout kind="tip">
           <p>Money is entered here only. The Monitoring screen shows the same ledger without the
             record buttons, so nobody edits a report by accident.</p>
@@ -1004,9 +1010,27 @@ export function ManualContent() {
             role, never both. Somebody who must do both needs a separate account.</li>
           <li>A pending invitation can be <strong>revoked</strong> (kept on record) or
             <strong> deleted</strong>.</li>
+          <li>A super administrator has no <Ui>Deactivate</Ui> button: they cannot be switched off here.</li>
           <li>An invitation shown as <strong>superseded</strong> was sent to someone already signed in;
             nothing more is needed.</li>
         </Bullets>
+      </ManualSection>
+
+      <ManualSection id="settings-act-as" title="Testing as another role" audience={['Super administrator']}>
+        <P>A super administrator has two lists at the top of every page: a <strong>role</strong> and
+          a <strong>department</strong>.</P>
+        <Steps>
+          <Step>Choose a role. For Department Encoder or Department Head, choose the department too;
+            the other roles are city-wide.</Step>
+          <Step>TRACKS then shows and allows exactly what that role can do in that office. A bar under
+            the header says who you are testing as.</Step>
+          <Step>Choose <Ui>Back to Super Administrator</Ui> when you are done. Closing the browser
+            also ends the test.</Step>
+        </Steps>
+        <Callout kind="warning" title="What you save is real">
+          <p>Testing changes what you may do, not where it is saved. Approvals, edits and payments
+            are kept, under your own name and the role you were testing as.</p>
+        </Callout>
       </ManualSection>
 
       <ManualSection id="settings-data" title="Deleting programme data" audience={['Super administrator']}>

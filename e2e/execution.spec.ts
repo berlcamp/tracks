@@ -87,6 +87,16 @@ test.describe('the separation between Budget and Accounting', () => {
     await expect(page.getByRole('button', { name: 'Record disbursement' })).toHaveCount(0)
   })
 
+  test('nothing is allotted before the year is approved, and the ledger says so', async ({ page }) => {
+    await signIn(page, BUDGET_EMAIL)
+    await page.goto('/budget')
+    await page.getByRole('link', { name: 'Open' }).first().click()
+
+    await page.getByRole('tab', { name: 'Allotments' }).click()
+    await expect(page.getByText(/AIP is not approved yet/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Record allotment' })).toHaveCount(0)
+  })
+
   test('Accounting records disbursements but not obligations', async ({ page }) => {
     await signIn(page, ACCOUNTING_EMAIL)
     await page.goto('/budget')

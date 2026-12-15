@@ -19,7 +19,7 @@ interface UserRow {
   role: UserRole
   status: 'active' | 'inactive'
   department_id: string | null
-  profile: { id: string; email: string; full_name: string } | null
+  profile: { id: string; email: string; full_name: string; global_role: 'super_admin' | 'user' } | null
 }
 
 interface InviteRow {
@@ -44,7 +44,7 @@ export default async function SettingsPage() {
     // created_by) and PostgREST refuses to guess which one "profiles" means.
     supabase.from('user_roles')
       .select('id, role, status, department_id, '
-        + 'profile:profiles!user_roles_profile_id_fkey(id, email, full_name)'),
+        + 'profile:profiles!user_roles_profile_id_fkey(id, email, full_name, global_role)'),
     supabase.from('invites').select('*').order('created_at', { ascending: false }),
     listFundsWithDepartments(),
     listProcurementModes({ includeInactive: true }),

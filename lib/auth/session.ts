@@ -1,5 +1,7 @@
 import { cache } from 'react'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { ACT_AS_COOKIE } from './act-as'
 import { createClient } from '@/lib/supabase/server'
 import type { Department, Profile, UserRole } from '@/types/tracks'
 
@@ -12,7 +14,12 @@ export interface Membership {
 
 export interface SessionContext {
   profile: Profile
+  /** False while a super administrator is testing as a role: see `canActAs`. */
   isSuperAdmin: boolean
+  /** Holds super_admin, testing or not. Opens the role switcher and nothing else. */
+  canActAs: boolean
+  /** Testing as `role` in `department` rather than holding them. */
+  isActing: boolean
   /** The role held in the office being worked as, or the city-wide role. */
   role: UserRole | null
   /** The office being worked as, or null for a city-wide role. */
@@ -53,7 +60,8 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
   // The roles come embedded in the profile, so this is one wait and not two.
   // The foreign key is named because user_roles points at profiles twice.
   type RoleRow = { id: string; role: UserRole; department: Department | null }
-  const [{ data }, { data: currentId }] = await Promise.all([
+  const testing = (await cookies()).has(ACT_AS_COOKIE)
+  const [{ data }, { data: currentId }, { data: acting }] = await Promise.all([
     supabase
       .from('profiles')
       .select('*, roles:user_roles!user_roles_profile_id_fkey('
@@ -63,6 +71,8 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
       .order('created_at', { referencedTable: 'roles' })
       .maybeSingle<Profile & { roles: RoleRow[] }>(),
     supabase.rpc('current_membership_id'),
+    // The database's answer again: a cookie it does not honour is not a test.
+    testing ? supabase.rpc('acting_as') : { data: null },
   ])
   if (!data) return null
 
@@ -73,9 +83,25 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
   const memberships = rows
     .filter((row): row is Membership => row.department !== null && row.department.active)
 
+  const canActAs = profile.global_role === 'super_admin'
+  const actingAs = acting as { role: UserRole; department_id: string | null } | null
+  if (actingAs) {
+    const { data: department } = actingAs.department_id
+      ? await supabase.from('departments').select('*')
+        .eq('id', actingAs.department_id).maybeSingle<Department>()
+      : { data: null }
+    return {
+      profile, isSuperAdmin: false, canActAs, isActing: true,
+      // No memberships: the offices this person really holds are not the test's.
+      role: actingAs.role, department, memberships: [],
+    }
+  }
+
   return {
     profile,
-    isSuperAdmin: profile.global_role === 'super_admin',
+    isSuperAdmin: canActAs,
+    canActAs,
+    isActing: false,
     role: current?.role ?? null,
     department: current?.department ?? null,
     memberships,

@@ -4,6 +4,7 @@ import {
   SUPABASE_ANON_KEY, SUPABASE_URL,
   TRACKS_COOKIE_PREFIX, TRACKS_SCHEMA, TRACKS_STORAGE_KEY,
 } from './config'
+import { ACT_AS_COOKIE, ACT_AS_HEADER } from '@/lib/auth/act-as'
 import { OFFICE_COOKIE, OFFICE_HEADER } from '@/lib/auth/office'
 
 /**
@@ -19,10 +20,16 @@ export async function createClient() {
   // The office a person with several is working as. The database decides
   // whether to honour it — see lib/auth/office.ts.
   const office = cookieStore.get(OFFICE_COOKIE)?.value
+  // The role a super administrator is testing as. Ignored from anybody else.
+  const actAs = cookieStore.get(ACT_AS_COOKIE)?.value
+  const headers = {
+    ...(office ? { [OFFICE_HEADER]: office } : {}),
+    ...(actAs ? { [ACT_AS_HEADER]: actAs } : {}),
+  }
 
   return createServerClient(SUPABASE_URL(), SUPABASE_ANON_KEY(), {
     db: { schema: TRACKS_SCHEMA },
-    global: office ? { headers: { [OFFICE_HEADER]: office } } : undefined,
+    global: { headers },
     auth: { storageKey: TRACKS_STORAGE_KEY },
     cookieOptions: { name: TRACKS_COOKIE_PREFIX },
     cookies: {

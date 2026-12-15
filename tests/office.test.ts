@@ -16,6 +16,10 @@ describe('officeSwitchDestination', () => {
     expect(officeSwitchDestination('/dashboard')).toBe('/dashboard')
   })
 
+  it('goes to the reports from inside them, since /planning is no page', () => {
+    expect(officeSwitchDestination('/planning/reports')).toBe('/planning/reports')
+  })
+
   it('goes to the dashboard from the root', () => {
     expect(officeSwitchDestination('/')).toBe('/dashboard')
   })

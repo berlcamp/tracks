@@ -299,6 +299,14 @@ export async function setUserStatus(
   try {
     await requireRole(['planning_admin'])
     const supabase = await createClient()
+    if (status === 'inactive') {
+      const { data: row } = await supabase
+        .from('user_roles').select('profile:profiles!user_roles_profile_id_fkey(global_role)')
+        .eq('id', roleId).maybeSingle<{ profile: { global_role: string } | null }>()
+      if (row?.profile?.global_role === 'super_admin') {
+        throw new Error('A super administrator cannot be deactivated.')
+      }
+    }
     const { error } = await supabase.from('user_roles').update({ status }).eq('id', roleId)
     if (error) throw new Error(friendly(error.message))
     revalidatePath(routes.settingsUsers)

@@ -254,6 +254,26 @@ more than one office. `0020` did this without touching a single policy.
   *sets* capacity: a city-wide invitation deactivates office memberships and an
   office invitation deactivates a city-wide role. Deactivated, not deleted.
 
+## A super administrator testing as a role
+
+`0038`. A super administrator passes every check, so no lock could be tested from
+that account. Two lists in the header, role and department, let one work as any
+role in any office.
+
+- **The choice is a session cookie, forwarded as `x-tracks-act-as`** and read by
+  `tracks.acting_as()`, honoured only for a profile holding `super_admin`
+  (`holds_super_admin()`); forged by anyone else it is nothing.
+- **While acting they are that role and nothing more.** `is_super_admin()` answers
+  false, and `current_role_name()` and `current_department_id()` answer the test's,
+  so every policy and RPC refuses what it would refuse that role. A new check must
+  go through those functions, never read `profiles.global_role` or `user_roles`.
+- In TypeScript `session.isSuperAdmin` is likewise false while acting. `canActAs` is
+  the standing fact and opens the switcher only.
+- **It is not a sandbox.** Writes are real and the trail names the person, with the
+  role acted in as `changed_role`. The banner on every page says so.
+- Settings → Access offers no Deactivate on a super administrator's row, and
+  `setUserStatus` refuses it.
+
 ## Access administration, and emptying the programme
 
 - **`bac_secretariat` ("BAC Secretariat") is a city-wide role**, like Budget and
@@ -888,6 +908,13 @@ type scale match.
   placement, not permission: the officer records the same OBR from the
   workspace and RLS would allow either. Physical progress is not money and is
   still reported from the monitoring side, by the office doing the work.
+- **An allotment needs an approved year and an accepted document** (`0039`).
+  `allotments_require_approval` refuses an insert, or a change of PPA or amount,
+  unless the period is `approved` or `closed` and the PPA's AIP is `accepted`: both,
+  for the reason PPMP encoding asks both. It judges only writes made as
+  `authenticated`, and never a delete. `allotmentBlockedReason()` mirrors it, and the
+  ledger says why instead of offering the button. **Obligations and disbursements are
+  not gated**, so an OBR can still be recorded against a PPA with no allotment.
 - **A list of rows is read a page at a time.** PostgREST cuts a response at the
   project's Max rows and says nothing, and the project is shared, so TRACKS does not
   depend on that setting: `readAllPages` (`lib/data/pages.ts`) serves `v_ppa_rows`,
@@ -915,11 +942,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 352 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 721 SQL tests against a throwaway Postgres.app database
+npm test             # 354 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 741 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 88 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 92 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

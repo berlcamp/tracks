@@ -28,6 +28,14 @@ export const getPeriods = cache(async (): Promise<AipPeriod[]> => {
   return (data ?? []) as AipPeriod[]
 })
 
+/** Every active office, in the order the form prints them. */
+export async function listActiveDepartments(): Promise<Department[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('departments').select('*').eq('active', true).order('sort_order').order('code')
+  return (data ?? []) as Department[]
+}
+
 /** The sectors a PPA may belong to, in the order the form prints them. */
 export const getSectors = cache(async (): Promise<Sector[]> => {
   const supabase = await createClient()

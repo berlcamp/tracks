@@ -43,7 +43,7 @@ type Kind = 'allotment' | 'obligation' | 'disbursement' | 'progress'
 
 export function PpaLedgerPanel({
   ppaId, title, subtitle, approvedAmount, ledger, role, isSuperAdmin,
-  canRecordMoney,
+  canRecordMoney, allotmentBlocked = null,
 }: {
   ppaId: string
   title: string
@@ -54,6 +54,8 @@ export function PpaLedgerPanel({
   isSuperAdmin: boolean
   /** Whether this screen is where allotments, OBRs and DVs are entered. */
   canRecordMoney: boolean
+  /** Why Budget cannot allot to this PPA yet. The database refuses it regardless. */
+  allotmentBlocked?: string | null
 }) {
   const [dialog, setDialog] = useState<Kind | null>(null)
 
@@ -93,7 +95,11 @@ export function PpaLedgerPanel({
         </TabsList>
 
         <TabsContent value="allotments" className="mt-4 flex flex-col gap-3">
-          {isBudget ? (
+          {isBudget && allotmentBlocked ? (
+            <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">
+              {allotmentBlocked}
+            </p>
+          ) : isBudget ? (
             <AddButton label="Record allotment" onClick={() => setDialog('allotment')} />
           ) : null}
           <LedgerTable
