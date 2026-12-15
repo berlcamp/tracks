@@ -111,8 +111,8 @@ no role, and zero rows from every table — which is the system working, not a b
 ## Tests
 
 ```bash
-npm test          # 354 unit tests (exporter, template fidelity, grid layout, PPMP)
-npm run test:db   # 741 SQL tests
+npm test          # 359 unit tests (exporter, template fidelity, grid layout, PPMP)
+npm run test:db   # 776 SQL tests
 npm run test:e2e  # 92 Playwright tests (needs db:start and db:users)
 ```
 

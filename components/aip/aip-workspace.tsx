@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { AipGrid, type RowPlacement } from './aip-grid'
 import { ReopenDialog } from './reopen-dialog'
 import { ReviewDialog } from './review-dialog'
+import { HeadHandover } from './head-handover'
 import { SubmissionSwitcher } from './submission-switcher'
 import { PpaDialog } from './ppa-dialog'
 import { ProfileDialog } from './profile-dialog'
@@ -16,15 +17,16 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { acceptAip, resolveReturn, submitAip } from '@/app/actions/aip'
+import { acceptAip, resolveReturn, submitAip, takeBackPpas } from '@/app/actions/aip'
 import { deletePpa } from '@/app/actions/ppa'
 import { moneyTotal } from '@/lib/format'
 import {
   AIP_STATUS_LABELS, canAccept, canDeleteRow, canEditPpa, canModifyStructure,
-  canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, draftReading, lockOf, reviewStage,
+  canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, canTakeBack, draftReading, lockOf, reviewStage,
   type EditContext,
 } from '@/lib/auth/permissions'
 import { routes } from '@/lib/routes'
+import type { NotSubmitted } from '@/lib/data/aip'
 import type {
   Aip, AipPeriod, AipTotals, Department, PpaRowView, ReviewDecision, Sector,
 } from '@/types/tracks'
@@ -37,6 +39,7 @@ import type {
  */
 export function AipWorkspace({
   aip, period, department, rows, siblings, sectors, initialSectorId, ctx, fundLabel,
+  notSubmitted,
 }: {
   aip: Aip
   period: AipPeriod
@@ -47,6 +50,8 @@ export function AipWorkspace({
   /** The sector Submissions was filtered by, so the grid opens on it. */
   initialSectorId?: string
   ctx: EditContext
+  /** What the encoders still hold, for the head. Empty to everyone else. */
+  notSubmitted: NotSubmitted[]
   /** "20% CDF" when this document is a statutory filing, else null. */
   fundLabel?: string | null
 }) {
@@ -75,7 +80,10 @@ export function AipWorkspace({
   // a row added to a document it cannot read would vanish from its own screen.
   const mayAdd = canModifyStructure(ctx) && reading !== 'none'
   const mayReview = canReviewPpa(ctx)
-  const maySubmit = canSubmit(ctx, openReturns, unread)
+  const withEncoders = notSubmitted.reduce((n, held) => n + held.row_count, 0)
+  const maySubmit = canSubmit(ctx, openReturns, unread, withEncoders)
+  const mayTakeBack = (row: PpaRowView) =>
+    canTakeBack(ctx, { ...lockOf(row), isHeading: row.row_kind === 'header' })
   const mayAccept = canAccept(ctx, openReturns, unread)
   const mayReopen = canReopen(ctx)
   const developmentRows = programmeRows.filter((row) => row.category === 'development')
@@ -176,9 +184,10 @@ export function AipWorkspace({
               ? '— the head reads every line before this AIP is sent in'
               : '— the City Planning Sector Officer is reading these'}
           </span>
-          {unread > 0 && ctx.role === 'dept_head' && stage === 'department' ? (
+          {(unread > 0 || withEncoders > 0) && ctx.role === 'dept_head' && stage === 'department' ? (
             <span className="ml-auto text-muted-foreground">
-              Submitting opens once nothing is left waiting.
+              {unread > 0 ? 'Submitting opens once nothing is left waiting.'
+                : 'Submitting opens once your encoders have sent in all their rows.'}
             </span>
           ) : null}
           {unread > 0 && mayReview && stage === 'planning' ? (
@@ -217,11 +226,16 @@ export function AipWorkspace({
             {reading === 'none'
               ? 'A draft is private to the office that is writing it. Its rows appear here once the department head submits it.'
               : reading === 'own'
-                ? 'While this AIP is a draft, each encoder sees their own rows, plus any with no author on record. Item numbers and totals count only those. Your department head sees every row, and City Planning sees them once the head submits.'
-                : 'Each encoder sees only the rows they wrote. You see every row, and City Planning sees them once you submit.'}
+                ? 'Item numbers and totals count only those, plus any with no author on record. Your department head sees a row once you submit it to them, and City Planning once the head submits the AIP.'
+                : 'You see a row once its encoder submits it to you. City Planning sees the AIP once you submit it.'}
           </p>
         </div>
       ) : null}
+
+      <HeadHandover
+        aipId={aip.id} rows={rows} ctx={ctx} notSubmitted={notSubmitted}
+        canTakeBack={mayTakeBack}
+      />
 
       <SubmissionSwitcher submissions={siblings} currentAipId={aip.id} />
 
@@ -278,6 +292,12 @@ export function AipWorkspace({
         onReview={(row, next) => {
           setReviewing(row); setDecision(next); setReviewOpen(true)
         }}
+        canTakeBack={mayTakeBack}
+        onTakeBack={(row) => startTransition(async () => {
+          const result = await takeBackPpas(aip.id, row.id)
+          if (result.ok) toast.success('Taken back. You can edit it again.')
+          else toast.error(result.error)
+        })}
         onHistory={(row) => { setHistory(row); setHistoryOpen(true) }}
         onProfile={openProfile}
       />

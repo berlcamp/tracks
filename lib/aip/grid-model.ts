@@ -35,6 +35,9 @@ export interface BuildGridOptions {
 
 /** The sector filter's "no filter". */
 export const ALL_SECTORS = 'all'
+/** The encoder filter's neutral value, and its name for rows with none on record. */
+export const ALL_AUTHORS = 'all'
+export const NO_AUTHOR = 'none'
 
 const EMPTY: AmountTotals = { ps: 0, mooe: 0, fe: 0, co: 0, total: 0 }
 
@@ -145,7 +148,7 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
 
 /**
  * Free-text filter across the columns an officer actually searches, and
- * optionally by category and by the PPA's sector.
+ * optionally by category, by the PPA's sector and by who encoded it.
  *
  * A heading is kept only if a row still stands under it, or if it matches the
  * search itself (and no category is being asked for — a heading has none).
@@ -158,10 +161,11 @@ export function filterRows(
   query: string,
   category: CategoryFilter = 'all',
   sectorId: string = ALL_SECTORS,
+  author: string = ALL_AUTHORS,
 ): PpaRowView[] {
   const needle = query.trim().toLowerCase()
   if (sectorId !== ALL_SECTORS) rows = rows.filter((row) => row.sector_id === sectorId)
-  if (!needle && category === 'all') return rows
+  if (!needle && category === 'all' && author === ALL_AUTHORS) return rows
 
   const textMatches = (row: PpaRowView) =>
     !needle || [
@@ -172,8 +176,9 @@ export function filterRows(
       .some((field) => String(field).toLowerCase().includes(needle))
 
   const keepsRow = (row: PpaRowView) => textMatches(row) && matchesCategory(row, category)
+    && (author === ALL_AUTHORS || (row.created_by ?? NO_AUTHOR) === author)
   const headingMatches = (row: PpaRowView) =>
-    needle !== '' && category === 'all' && textMatches(row)
+    needle !== '' && category === 'all' && author === ALL_AUTHORS && textMatches(row)
 
   return rows.filter((row, index) => {
     if (row.row_kind !== 'header') return keepsRow(row)

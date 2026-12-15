@@ -366,7 +366,10 @@ select tracks_test.eq(
   (select count(*)::int from tracks.ppas where description = 'First encoder''s row'), 1,
   '33d. Nor delete it');
 
--- The head answers for the office, so nothing in it is closed to them.
+-- The head answers for the office, so nothing submitted to them is closed to them.
+select tracks_test.login(:CMO_ENC::uuid);
+select tracks.submit_ppas_to_head(:CMO_AIP::uuid);
+select tracks_test.logout();
 select tracks_test.login(:CMO_HEAD::uuid);
 update tracks.ppas set amount_mooe = 1500 where description = 'First encoder''s row';
 select tracks_test.eq(
@@ -378,10 +381,12 @@ select tracks_test.logout();
 -- Rows that predate this rule have no author, so no encoder is shut out of the
 -- programme the office was already working on.
 select tracks_test.login(:CMO_ENC2::uuid);
+select tracks.take_back_ppas(:CMO_AIP::uuid, :PPA_1::uuid);
 update tracks.ppas set amount_ps = 86111111 where id = :PPA_1::uuid;
 select tracks_test.eq(
   (select amount_ps from tracks.ppas where id = :PPA_1::uuid), 86111111.00::numeric,
   '33f. A row with no author on record is open to any encoder of its office');
+select tracks.submit_ppas_to_head(:CMO_AIP::uuid);
 select tracks_test.logout();
 
 select tracks_test.login(:CHO_HEAD::uuid);

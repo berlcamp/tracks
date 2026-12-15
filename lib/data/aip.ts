@@ -184,6 +184,23 @@ export async function getAipDetail(aipId: string): Promise<AipDetail | null> {
   }
 }
 
+/** Rows a department head is still waiting for: whose, and how many. */
+export interface NotSubmitted {
+  author_name: string | null
+  row_count: number
+  /** Nobody is left to submit these, so the head may bring them in. */
+  can_bring_in: boolean
+}
+
+/** Empty to anybody but the head of the AIP's office. Throws, so that a failure
+ *  is never read as "every encoder has submitted". */
+export async function listNotSubmitted(aipId: string): Promise<NotSubmitted[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ppas_not_submitted', { p_aip_id: aipId })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as NotSubmitted[]
+}
+
 /** Annual first, then supplementals in the order they were filed. */
 export function sortSubmissions(rows: AipTotals[]): AipTotals[] {
   return [...rows].sort((a, b) =>

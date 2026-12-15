@@ -33,8 +33,11 @@ end $$;
 -- 7. Draft: the department owns it
 -- ---------------------------------------------------------------------------
 
+-- A seeded row counts as submitted to the head (0040), so it is taken back first.
 select tracks_test.login(:CMO_ENC::uuid);
+select tracks.take_back_ppas(:CMO_AIP::uuid, :PPA_2::uuid);
 update tracks.ppas set amount_mooe = 7500000 where id = :PPA_2::uuid;
+select tracks.submit_ppas_to_head(:CMO_AIP::uuid);
 select tracks_test.eq((select amount_mooe from tracks.ppas where id = :PPA_2::uuid),
   7500000.00::numeric, '7a. An encoder can edit a PPA while the AIP is a draft');
 

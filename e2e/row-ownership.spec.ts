@@ -4,7 +4,7 @@ import { chooseCategory, chooseSector, signIn, openDraftSupplemental } from '../
 /**
  * Two encoders of one office, on a draft. Each owns the rows they wrote, and in
  * a draft each sees only those (0035): the colleague's row is not on their
- * screen at all. The head reads, and may fix, every row of the office.
+ * screen at all. The head reads a row once its encoder submits it (0040).
  */
 test('two encoders, each owning their own rows', async ({ page }) => {
   const description = `Elena row ${Date.now()}`
@@ -33,7 +33,35 @@ test('two encoders, each owning their own rows', async ({ page }) => {
   await expect(page.getByText('You see only the rows you encoded.')).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: description })).toHaveCount(0)
 
-  // The head answers for the whole office, so the row is theirs to read and fix.
+  // The head is told that rows are outstanding, and does not see them.
+  await signIn(page, 'cmo.head@tracks.local')
+  await openDraftSupplemental(page)
+  await expect(page.getByText(/Elena Encoder \(CMO\): \d+ rows?/)).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: description })).toHaveCount(0)
+
+  // Elena submits, takes the row back, and submits again. Each time it is either
+  // hers to edit or the head's, never both.
+  await signIn(page, 'cmo.encoder@tracks.local')
+  await openDraftSupplemental(page)
+  const submitToHead = async () => {
+    await page.getByRole('button', { name: 'Submit to Department Head' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Submit', exact: true }).click()
+    await expect(page.getByText('Your rows are with your department head.')).toBeVisible()
+  }
+  const openMenu = () => page.getByRole('row').filter({ hasText: description })
+    .getByRole('button', { name: /^Actions for/ }).click()
+  await expect(elenaRow).toContainText('Draft')
+  await submitToHead()
+  await openMenu()
+  await expect(page.getByRole('menuitem', { name: 'Edit row' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Take back from the head' }).click()
+  await expect(elenaRow).toContainText('Draft')
+  await openMenu()
+  await expect(page.getByRole('menuitem', { name: 'Edit row' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await submitToHead()
+
+  // Now the head reads it, may fix it, and sends it back.
   await signIn(page, 'cmo.head@tracks.local')
   await openDraftSupplemental(page)
   await expect(page.getByText('This draft is private to your office.')).toBeVisible()
@@ -41,7 +69,17 @@ test('two encoders, each owning their own rows', async ({ page }) => {
   await expect(asHead).toContainText('Elena Encoder (CMO)')
   await asHead.getByRole('button', { name: /^Actions for/ }).click()
   await expect(page.getByRole('menuitem', { name: 'Edit row' })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await page.getByRole('menuitem', { name: 'Return for revision' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Check the amount.')
+  await page.getByRole('dialog').getByRole('button', { name: /Return/ }).click()
+  await expect(asHead).toContainText('For revision')
+
+  // Returned, it is Elena's again, and submitting it answers the return.
+  await signIn(page, 'cmo.encoder@tracks.local')
+  await openDraftSupplemental(page)
+  await expect(page.getByText(/1 row returned for revision/)).toBeVisible()
+  await submitToHead()
+  await expect(elenaRow).toContainText('Not yet checked')
 
   // City Planning reads none of a draft, and is told why.
   await signIn(page, 'planstaff@tracks.local')

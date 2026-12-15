@@ -3,7 +3,7 @@
 // that keep the screen and the printout from drifting apart.
 
 import { describe, expect, it } from 'vitest'
-import { buildGrid, filterRows, type GridRow } from '@/lib/aip/grid-model'
+import { NO_AUTHOR, buildGrid, filterRows, type GridRow } from '@/lib/aip/grid-model'
 import type { PpaRowView } from '@/types/tracks'
 
 function row(overrides: Partial<PpaRowView> & { id: string }): PpaRowView {
@@ -21,7 +21,7 @@ function row(overrides: Partial<PpaRowView> & { id: string }): PpaRowView {
     amount_ps: 0, amount_mooe: 1000, amount_fe: 0, amount_co: 0, amount_total: 1000,
     cca_amount: null, ccm_amount: null, cc_typology_code: null,
     continues_ppa_id: null, sort_order: 1,
-    created_by: null, author_name: null,
+    created_by: null, author_name: null, submitted_to_head_at: null,
     dept_status: 'pending', dept_remarks: null,
     planning_status: 'pending', planning_remarks: null,
     review_status: 'pending', review_remarks: null,
@@ -131,6 +131,15 @@ describe('filterRows', () => {
     row({ id: '2', description: 'Construction of Road', funding_source: '20% CDF' }),
     row({ id: '3', ref_code: '8000-000-2-1-10-001-001-003', description: 'Drainage' }),
   ]
+
+  it('keeps one encoder’s rows, and a heading only where one stands under it', () => {
+    const rows = [
+      row({ id: 'h1', row_kind: 'header' }), row({ id: 'a', created_by: 'ana' }),
+      row({ id: 'h2', row_kind: 'header' }), row({ id: 'b', created_by: 'ben' }), row({ id: 'n' }),
+    ]
+    expect(filterRows(rows, '', 'all', undefined, 'ana').map((r) => r.id)).toEqual(['h1', 'a'])
+    expect(filterRows(rows, '', 'all', undefined, NO_AUTHOR).map((r) => r.id)).toEqual(['h2', 'n'])
+  })
 
   it('returns everything for an empty query', () => {
     expect(filterRows(rows, '   ')).toHaveLength(3)

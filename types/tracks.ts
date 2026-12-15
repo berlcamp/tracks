@@ -152,6 +152,8 @@ export interface PpaRowView {
   /** Who wrote this row. Null on anything that predates authorship. */
   created_by: string | null
   author_name: string | null
+  /** When it went to the department head; null while its encoder still holds it. */
+  submitted_to_head_at: string | null
   open_return_id: string | null
   open_return_reason: string | null
   open_return_at: string | null

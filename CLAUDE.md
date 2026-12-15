@@ -168,9 +168,9 @@ execution ledger all apply unchanged.
 
 ## A draft is private
 
-`0035`. While an AIP is a `draft`, `ppas_read` gives an encoder the rows they
-wrote and the rows with no author on record, the department head every row of
-the office, and **everybody else nothing**: other encoders, other offices, City
+`0035`, `0040`. While an AIP is a `draft`, `ppas_read` gives an encoder the rows
+they wrote and the rows with no author on record, the department head the rows
+submitted to them, and **everybody else nothing**: other encoders, other offices, City
 Planning, Budget, Accounting, the BAC. Submitted, returned and accepted
 documents are read by everyone provisioned, as before. The test is the AIP's
 *current* status, so a reopened AIP is private again until it is resubmitted.
@@ -191,6 +191,38 @@ documents are read by everyone provisioned, as before. The test is the AIP's
   filtered.
 - The per-viewer facts come from `hidden_draft_aip_ids()`, wrapped in a subquery
   like every other helper. `17_private_drafts.sql` covers it.
+
+## An encoder submits to the head
+
+`0040`. A row starts as its encoder's private draft. **Submit to Department Head**
+sends everything they hold in that document, corrections included, and only then
+can the head read, edit, approve or return it.
+
+| Row, in a `draft` AIP | Encoder | Head |
+|---|---|---|
+| private (`submitted_to_head_at` is null) | edits, deletes | is told whose and how many, never what |
+| submitted | reads; may take it back | edits, approves, returns |
+| returned | corrects, submits again | reads, edits |
+| approved | reads | reads; withdraws by returning it |
+
+- **The set is not a thing of its own.** It is an encoder's rows of one document,
+  and the state is one timestamp on `ppas`. A parent between the AIP and its rows
+  would have to be carried through every view, total and export.
+- **`holds_row()` beside `owns_row()`**: whose hands a draft row is in, and whose row
+  it is. Both are asked by `can_edit_ppa`, `can_edit_row` and `ppas_delete`;
+  `holdsRow()` mirrors it. Past `draft` it is always true, so a row City Planning
+  returned opens to its encoder exactly as before.
+- **Submitting again answers a return.** `v_ppa_review_status` reads a `returned`
+  older than `submitted_to_head_at` as `pending`, and keeps the remark. An approval is
+  never undone this way.
+- **Only an encoder's row starts private.** The head's own, City Planning's and a
+  script's are stamped on insert, and everything that predates `0040` was.
+- **The stamp moves by RPC only** (`submit_ppas_to_head`, `take_back_ppas`), and the
+  row's trail says so. Taking everything back leaves out rows with no author; those
+  come back one at a time, or one encoder would empty the head's screen of them.
+- **`submit_aip` refuses while any row is private**, and locks the AIP against an
+  insert already under way. Rows left by somebody who no longer encodes for the
+  office are brought in by the head, or one departure would block the office for good.
 
 ## An encoder owns what they wrote
 A department can have several encoders, and one person can hold several
@@ -942,8 +974,8 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 354 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 741 SQL tests against a throwaway Postgres.app database
+npm test             # 359 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 776 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
 npm run test:e2e     # 92 Playwright tests against the local stack (2 skip themselves on a fresh stack)

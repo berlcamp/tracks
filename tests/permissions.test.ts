@@ -9,13 +9,13 @@ import {
   allotmentBlockedReason,
   canDeleteRow, canEditPpa, canFinalizePeriod, canModifyStructure, canReviewPpa,
   canAccept, canReopen, canSeeReviewColumn, canSetPeriodStatus,
-  canSubmit, contextForRow, draftReading, lockOf, ownsRow, reviewStage, ROLE_LABELS,
+  canSubmit, canTakeBack, contextForRow, draftReading, lockOf, ownsRow, reviewStage, ROLE_LABELS,
   type EditContext, type RowLock, type Viewer,
 } from '@/lib/auth/permissions'
 
-/** A row this viewer wrote, unread and not returned, unless said otherwise. */
+/** A row this viewer wrote, still in their own hands, unless said otherwise. */
 function row(overrides: Partial<RowLock> = {}): RowLock {
-  return { isReturned: false, reviewStatus: 'pending', createdBy: ME, ...overrides }
+  return { isReturned: false, reviewStatus: 'pending', createdBy: ME, submittedToHead: false, ...overrides }
 }
 
 const ME = 'profile-me'
@@ -79,7 +79,7 @@ describe('canEditPpa', () => {
   })
 
   it('reopens it when the approval is withdrawn', () => {
-    expect(canEditPpa(ctx(), row({ reviewStatus: 'returned' }))).toBe(true)
+    expect(canEditPpa(ctx(), row({ reviewStatus: 'returned', submittedToHead: true }))).toBe(true)
   })
 
   it('still reopens only the returned item of a submitted AIP', () => {
@@ -94,6 +94,37 @@ describe('canEditPpa', () => {
       expect(canEditPpa(ctx({ role: 'planning_admin', periodStatus }), row())).toBe(false)
       expect(canModifyStructure(ctx({ role: 'planning_admin', periodStatus }))).toBe(false)
     }
+  })
+})
+
+describe('a row between its encoder and the head', () => {
+  // Counterparts in 21_submit_to_head.sql (T1, T2, T3, T4).
+  const head = ctx({ role: 'dept_head' })
+  const sent = row({ submittedToHead: true })
+
+  it('is the encoder’s until they submit it, then the head’s', () => {
+    expect(canEditPpa(ctx(), row())).toBe(true)
+    expect(canEditPpa(head, row())).toBe(false)
+    expect(canEditPpa(ctx(), sent)).toBe(false)
+    expect(canDeleteRow(ctx(), sent)).toBe(false)
+    expect(canEditPpa(head, sent)).toBe(true)
+  })
+
+  it('comes back only while the head has not decided', () => {
+    expect(canTakeBack(ctx(), { ...sent, isHeading: false })).toBe(true)
+    expect(canTakeBack(ctx(), { ...row(), isHeading: false })).toBe(false)
+    for (const reviewStatus of ['approved', 'returned'] as const) {
+      expect(canTakeBack(ctx(), { ...sent, reviewStatus, isHeading: false })).toBe(false)
+    }
+    expect(canTakeBack(ctx(), { ...sent, reviewStatus: null, isHeading: true })).toBe(true)
+    expect(canTakeBack(ctx(), { ...sent, createdBy: SOMEONE_ELSE, isHeading: false })).toBe(false)
+    expect(canTakeBack(head, { ...sent, isHeading: false })).toBe(false)
+    expect(canTakeBack(ctx({ aipStatus: 'submitted' }), { ...sent, isHeading: false })).toBe(false)
+  })
+
+  it('holds the AIP back while an encoder still has rows', () => {
+    expect(canSubmit(head, 0, 0, 0)).toBe(true)
+    expect(canSubmit(head, 0, 0, 2)).toBe(false)
   })
 })
 
@@ -285,6 +316,7 @@ function gridRow(overrides: Partial<{
   is_returned: boolean
   review_status: RowLock['reviewStatus']
   created_by: string | null
+  submitted_to_head_at: string | null
 }> = {}) {
   return {
     aip_status: 'submitted' as const,
@@ -293,6 +325,7 @@ function gridRow(overrides: Partial<{
     is_returned: false,
     review_status: 'pending' as RowLock['reviewStatus'],
     created_by: SOMEONE_ELSE,
+    submitted_to_head_at: null,
     ...overrides,
   }
 }
@@ -351,9 +384,9 @@ describe('contextForRow', () => {
 })
 
 describe('lockOf', () => {
-  it('reads the three things the lock turns on off a row of the view', () => {
-    expect(lockOf({ is_returned: true, review_status: 'returned', created_by: ME }))
-      .toEqual({ isReturned: true, reviewStatus: 'returned', createdBy: ME })
+  it('reads the four things the lock turns on off a row of the view', () => {
+    expect(lockOf({ is_returned: true, review_status: 'returned', created_by: ME, submitted_to_head_at: null }))
+      .toEqual({ isReturned: true, reviewStatus: 'returned', createdBy: ME, submittedToHead: false })
   })
 })
 

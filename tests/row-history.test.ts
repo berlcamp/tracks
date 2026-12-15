@@ -162,6 +162,18 @@ describe('snapshotDescription', () => {
   })
 })
 
+describe('a row going to the head and back', () => {
+  const moved = (at: string | null) => revision({
+    action: 'update', changed_fields: ['submitted_to_head_at'],
+    old_values: { submitted_to_head_at: null }, new_values: { submitted_to_head_at: at },
+  })
+  it('is said in words, with no before and after', () => {
+    expect(headlineOf(moved('2026-12-15T02:00:00Z'))).toBe('Submitted to the department head')
+    expect(headlineOf(moved(null))).toBe('Taken back by the encoder')
+    expect(changesOf(moved(null))).toEqual([])
+  })
+})
+
 describe('the Project Profile on the trail', () => {
   it('names the category in the office\'s words', () => {
     expect(formatValue('category', 'development')).toBe('Development PPA')

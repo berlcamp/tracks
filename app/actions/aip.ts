@@ -29,6 +29,34 @@ export async function submitAip(aipId: string): Promise<ActionResult> {
   }
 }
 
+/**
+ * An encoder's rows go to their own department head, or come back while the head
+ * has not decided on them. Which rows is the database's to say (0040).
+ */
+export async function submitPpasToHead(aipId: string): Promise<ActionResult<number>> {
+  return handover(aipId, 'submit_ppas_to_head', { p_aip_id: aipId })
+}
+
+export async function takeBackPpas(aipId: string, ppaId?: string): Promise<ActionResult<number>> {
+  return handover(aipId, 'take_back_ppas', { p_aip_id: aipId, p_ppa_id: ppaId ?? null })
+}
+
+async function handover(
+  aipId: string, rpc: string, args: Record<string, string | null>,
+): Promise<ActionResult<number>> {
+  try {
+    await requireSession()
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc(rpc, args)
+    if (error) throw new Error((await staleOfficeMessage({ aipId })) ?? error.message)
+    revalidatePath(routes.aip(aipId))
+    revalidatePath(routes.aips)
+    return { ok: true, data: Number(data) }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
 const returnSchema = z.object({
   ppaId: z.uuid(),
   reason: z.string().trim().min(1, 'Say what needs correcting').max(2000),

@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ALL_SECTORS, buildGrid, filterRows } from '@/lib/aip/grid-model'
+import { ALL_AUTHORS, ALL_SECTORS, NO_AUTHOR, buildGrid, filterRows } from '@/lib/aip/grid-model'
 import { REVIEW_STATUS_LABELS } from '@/lib/auth/permissions'
 import {
   CATEGORIES, CATEGORY_LABELS, CATEGORY_SHORT, profileStanding, type CategoryFilter,
@@ -64,6 +64,9 @@ export interface AipGridProps {
   onEdit?: (row: PpaRowView) => void
   onDelete?: (row: PpaRowView) => void
   onReview?: (row: PpaRowView, decision: ReviewDecision) => void
+  /** Mirrors take_back_ppas: is the row with the head, and not decided on. */
+  canTakeBack?: (row: PpaRowView) => boolean
+  onTakeBack?: (row: PpaRowView) => void
   /**
    * Open the row's audit trail. Passing it puts "History" in every row's menu:
    * the trail is written by trigger on every change, and it is readable by
@@ -100,6 +103,7 @@ export function AipGrid({
   rows, initialSectorId, canEdit, canAddRow, canDelete, canReview = false,
   showReviewColumn = false, showAuthorColumn = false,
   showDepartmentBands = true, onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
+  canTakeBack, onTakeBack,
 }: AipGridProps) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('all')
@@ -113,9 +117,18 @@ export function AipGrid({
       ? [[row.sector_id, row.sector_heading ?? ''] as const] : []))], [rows])
   const sector = sectors.some(([id]) => id === chosenSector) ? chosenSector : ALL_SECTORS
 
+  // Offered where the column is, so that a head can read one encoder's rows through.
+  const authors = useMemo(() => [...new Map(rows.map((row) =>
+    [row.created_by ?? NO_AUTHOR, row.author_name ?? 'Not recorded'] as const))], [rows])
+  const [chosenAuthor, setAuthor] = useState<string>(ALL_AUTHORS)
+  const author = showAuthorColumn && authors.some(([id]) => id === chosenAuthor)
+    ? chosenAuthor : ALL_AUTHORS
+
   const isFiltered = query.trim().length > 0 || category !== 'all' || sector !== ALL_SECTORS
+    || author !== ALL_AUTHORS
   const filtered = useMemo(
-    () => filterRows(rows, query, category, sector), [rows, query, category, sector])
+    () => filterRows(rows, query, category, sector, author),
+    [rows, query, category, sector, author])
   // PPAs, not headings: a heading over two sectors is in the list once for each.
   const ppaCount = (list: PpaRowView[]) => list.filter((row) => row.row_kind === 'ppa').length
   const grid = useMemo(
@@ -154,6 +167,7 @@ export function AipGrid({
           onReview={onReview}
           onHistory={onHistory}
           onProfile={onProfile}
+          onTakeBack={canTakeBack?.(row) ? onTakeBack : undefined}
         />
       </td>
     )
@@ -180,6 +194,19 @@ export function AipGrid({
               <SelectItem value={ALL_SECTORS}>All sectors</SelectItem>
               {sectors.map(([id, heading]) => (
                 <SelectItem key={id} value={id}>{heading}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+        {showAuthorColumn && authors.length > 1 ? (
+          <Select value={author} onValueChange={setAuthor}>
+            <SelectTrigger className="w-52" aria-label="Filter by encoder">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_AUTHORS}>All encoders</SelectItem>
+              {authors.map(([id, name]) => (
+                <SelectItem key={id} value={id}>{name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -393,7 +420,7 @@ export function AipGrid({
  */
 function RowMenu({
   row, canEditRow, canModifyStructure, canDeleteRow, canReview,
-  onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
+  onAdd, onEdit, onDelete, onReview, onHistory, onProfile, onTakeBack,
 }: {
   row: PpaRowView
   canEditRow: boolean
@@ -406,12 +433,13 @@ function RowMenu({
   onReview?: (row: PpaRowView, decision: ReviewDecision) => void
   onHistory?: (row: PpaRowView) => void
   onProfile?: (row: PpaRowView) => void
+  onTakeBack?: (row: PpaRowView) => void
 }) {
   const label = row.row_kind === 'header' ? row.description : `item ${row.item_no}`
   const hasProfile = onProfile !== undefined && row.row_kind === 'ppa'
     && row.category === 'development'
   if (!canEditRow && !canModifyStructure && !canDeleteRow && !canReview && !onHistory
-      && !hasProfile) {
+      && !hasProfile && !onTakeBack) {
     return null
   }
 
@@ -455,6 +483,12 @@ function RowMenu({
               <Pencil className="size-4" /> Edit row
             </DropdownMenuItem>
           </>
+        ) : null}
+
+        {onTakeBack ? (
+          <DropdownMenuItem onSelect={() => onTakeBack(row)}>
+            <Undo2 className="size-4" /> Take back from the head
+          </DropdownMenuItem>
         ) : null}
 
         {hasProfile ? (
@@ -532,6 +566,10 @@ function ReviewBadge({ row }: { row: PpaRowView }) {
   const status = row.review_status ?? 'pending'
   const label = REVIEW_STATUS_LABELS[status]
 
+  // Only its encoder sees a row before it is submitted to the head.
+  if (status === 'pending' && row.submitted_to_head_at === null) {
+    return <Badge variant="secondary">Draft</Badge>
+  }
   if (status === 'approved') {
     return (
       <Badge variant="outline"

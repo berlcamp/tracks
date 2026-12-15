@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { requireSession } from '@/lib/auth/session'
-import { getAipDetail, getSectors } from '@/lib/data/aip'
+import { getAipDetail, getSectors, listNotSubmitted } from '@/lib/data/aip'
 import { AipWorkspace } from '@/components/aip/aip-workspace'
 import type { EditContext } from '@/lib/auth/permissions'
 
@@ -29,6 +29,9 @@ export default async function AipPage({ params, searchParams }: {
     periodStatus: detail.period.status,
   }
 
+  const notSubmitted = session.role === 'dept_head' && detail.aip.status === 'draft'
+    ? await listNotSubmitted(id) : []
+
   return (
     <AipWorkspace
       aip={detail.aip}
@@ -39,6 +42,7 @@ export default async function AipPage({ params, searchParams }: {
       sectors={sectors}
       initialSectorId={sector}
       fundLabel={detail.fundLabel}
+      notSubmitted={notSubmitted}
       ctx={ctx}
     />
   )

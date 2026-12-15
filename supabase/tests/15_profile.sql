@@ -91,6 +91,7 @@ select tracks_test.logout();
 -- ---------------------------------------------------------------------------
 
 select tracks_test.login(:CMO_ENC::uuid);
+select tracks.take_back_ppas(:F_AIP::uuid, :F_DEV::uuid);
 select tracks.save_ppa_profile(:F_DEV::uuid,
   '{"alignment":"SDG 9; LGC Sec. 17; Smart City pillar 2","outcomes":"Faster farm-to-market travel",
     "beneficiaries":"412 farming households","objectives":"Concrete 1.2 km",
@@ -180,6 +181,10 @@ select tracks_test.logout();
 -- F5. Approval, and the freeze it brings
 -- ---------------------------------------------------------------------------
 
+select tracks_test.login(:CMO_ENC::uuid);
+select tracks.submit_ppas_to_head(:F_AIP::uuid);
+select tracks_test.logout();
+
 select tracks_test.login(:CMO_HEAD::uuid);
 select tracks.review_ppa(:F_DEV::uuid, 'approved', 'Profile checked.');
 select tracks_test.eq(
@@ -204,11 +209,13 @@ select tracks_test.logout();
 
 -- Complete and approve the second one, so every row stands approved.
 select tracks_test.login(:CMO_ENC::uuid);
+select tracks.take_back_ppas(:F_AIP::uuid, :F_DEV2::uuid);
 select tracks.save_ppa_profile(:F_DEV2::uuid,
   '{"alignment":"SDG 4","outcomes":"Children in day care","beneficiaries":"80 children",
     "objectives":"One centre","barangay":"Poblacion","justification":"None within 3 km",
     "readiness":"Lot donated"}'::jsonb,
   '[{"component":"Building","year1":"2000000","year2":"0","year3":"0"}]'::jsonb);
+select tracks.submit_ppas_to_head(:F_AIP::uuid);
 select tracks_test.logout();
 select tracks_test.login(:CMO_HEAD::uuid);
 select tracks.review_ppa(:F_DEV2::uuid, 'approved');

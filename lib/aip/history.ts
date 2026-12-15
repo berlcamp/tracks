@@ -51,6 +51,7 @@ export const FIELD_LABELS: Record<string, string> = {
   department_id: 'Office',
   aip_id: 'Document',
   created_by: 'Encoded by',
+  submitted_to_head_at: 'Submitted to the department head',
   continues_ppa_id: 'Continued from',
 }
 
@@ -84,6 +85,14 @@ export function nameSectors(
   return revisions.map((r) => ({
     ...r, old_values: named(r.old_values), new_values: named(r.new_values),
   }))
+}
+
+/** A row going to the head, or back to its encoder: said by the headline, whole. */
+function handoverOf(revision: PpaRevision): string | null {
+  const fields = revision.changed_fields
+  if (fields.length !== 1 || fields[0] !== 'submitted_to_head_at') return null
+  return revision.new_values?.submitted_to_head_at
+    ? 'Submitted to the department head' : 'Taken back by the encoder'
 }
 
 /** One column's before and after, ready to print. */
@@ -122,7 +131,7 @@ export function formatValue(field: string, value: unknown): string {
 const FIELD_ORDER = Object.keys(FIELD_LABELS)
 
 export function changesOf(revision: PpaRevision): FieldChange[] {
-  if (revision.action !== 'update') return []
+  if (revision.action !== 'update' || handoverOf(revision)) return []
   const fields = [...revision.changed_fields].sort((a, b) => {
     const ia = FIELD_ORDER.indexOf(a)
     const ib = FIELD_ORDER.indexOf(b)
@@ -148,6 +157,8 @@ export function headlineOf(revision: PpaRevision): string {
   if (revision.action === 'delete') return 'Row deleted'
   const fields = revision.changed_fields
   if (fields.length === 1 && fields[0] === 'sort_order') return 'Moved in the document'
+  const handover = handoverOf(revision)
+  if (handover) return handover
   return fields.length === 1 && fields[0]
     ? `Changed ${fieldLabel(fields[0])}`
     : `Changed ${fields.length} fields`

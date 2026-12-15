@@ -100,6 +100,8 @@ select tracks_test.ok(
   '79c. Nor may they add or remove the CMO''s rows');
 
 select tracks_test.act_as(:CMO);
+select tracks.take_back_ppas('70000000-0000-0000-0000-000000000031',
+                             '90000000-0000-0000-0000-000000000031');
 select tracks_test.eq(
   tracks_test.affected($$update tracks.ppas set description = 'CMO line, edited'
      where id = '90000000-0000-0000-0000-000000000031'$$), 1,

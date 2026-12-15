@@ -1,7 +1,7 @@
 -- 17_private_drafts.sql — a draft is its author's, and its head's (0035).
 --
 -- While an AIP is a draft, an encoder reads the rows they wrote, the head reads
--- every row of the office, a row with no author is read by the office, and
+-- every row submitted to them (0040, 21_submit_to_head.sql), a row with no author is read by the office, and
 -- nobody else reads any of it: not another encoder, not another office, not
 -- City Planning, not Budget. Once it is submitted everyone reads it again, and
 -- a reopened AIP is a draft, and private, again.
@@ -90,11 +90,15 @@ select tracks_test.eq(
     where aip_id = :P_AIP::uuid),
   'Legacy row, Encoder B''s row',
   'H1d. The other encoder likewise');
+select tracks.submit_ppas_to_head(:P_AIP::uuid);
+select tracks_test.logout();
+select tracks_test.login(:P_ENC_A::uuid);
+select tracks.submit_ppas_to_head(:P_AIP::uuid);
 select tracks_test.logout();
 
 select tracks_test.login(:P_HEAD::uuid);
 select tracks_test.eq(tracks_test.p_rows(), 3,
-  'H1e. The head reads every row of the office''s draft');
+  'H1e. The head reads every row submitted to them in the office''s draft');
 select tracks_test.eq(
   (select total_amount from tracks.v_aip_totals where aip_id = :P_AIP::uuid),
   21100.00::numeric,

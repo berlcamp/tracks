@@ -90,18 +90,22 @@ export interface RowLock {
   reviewStatus: ReviewStatus | null
   /** Author, or null on a row that predates authorship being recorded. */
   createdBy: string | null
+  /** False while the encoder has not submitted it to the department head. */
+  submittedToHead: boolean
 }
 
-/** The three things the lock turns on, read off a row of v_ppa_rows. */
+/** The four things the lock turns on, read off a row of v_ppa_rows. */
 export function lockOf(row: {
   is_returned: boolean
   review_status: ReviewStatus | null
   created_by: string | null
+  submitted_to_head_at: string | null
 }): RowLock {
   return {
     isReturned: row.is_returned,
     reviewStatus: row.review_status,
     createdBy: row.created_by,
+    submittedToHead: row.submitted_to_head_at !== null,
   }
 }
 
@@ -118,6 +122,26 @@ export function ownsRow(ctx: EditContext, createdBy: string | null): boolean {
 }
 
 /**
+ * Mirrors tracks.holds_row(). In a draft a row is in one pair of hands: the
+ * encoder's until they submit it and again once it is returned, the head's once
+ * it is submitted. Past the draft the question no longer arises.
+ */
+export function holdsRow(ctx: EditContext, row: RowLock): boolean {
+  if (ctx.aipStatus !== 'draft') return true
+  if (ctx.role === 'dept_encoder') return !row.submittedToHead || row.reviewStatus === 'returned'
+  return row.submittedToHead
+}
+
+/** Mirrors tracks.take_back_ppas(), for one row: submitted, and not decided on. */
+export function canTakeBack(
+  ctx: EditContext, row: RowLock & { isHeading: boolean },
+): boolean {
+  return ctx.role === 'dept_encoder' && canModifyStructure(ctx)
+    && ownsRow(ctx, row.createdBy) && row.submittedToHead
+    && (row.isHeading || (row.reviewStatus ?? 'pending') === 'pending')
+}
+
+/**
  * Mirrors tracks.can_edit_ppa(). The submission lock in one function:
  * a returned item reopens; the two hundred rows beside it do not.
  */
@@ -126,7 +150,7 @@ export function canEditPpa(ctx: EditContext, row: RowLock): boolean {
   if (isPlanning(ctx.role, ctx.isSuperAdmin)) return true
   if (!isDepartmentUser(ctx.role)) return false
   if (ctx.departmentId !== ctx.aipDepartmentId) return false
-  if (!ownsRow(ctx, row.createdBy)) return false
+  if (!ownsRow(ctx, row.createdBy) || !holdsRow(ctx, row)) return false
   // A row the head has passed is frozen: an approval that can be altered
   // underneath is a signature on a blank page.
   if (row.reviewStatus === 'approved') return false
@@ -138,18 +162,18 @@ export function canEditPpa(ctx: EditContext, row: RowLock): boolean {
 export function canDeleteRow(ctx: EditContext, row: RowLock): boolean {
   if (!canModifyStructure(ctx)) return false
   if (isPlanning(ctx.role, ctx.isSuperAdmin)) return true
-  if (!ownsRow(ctx, row.createdBy)) return false
+  if (!ownsRow(ctx, row.createdBy) || !holdsRow(ctx, row)) return false
   return row.reviewStatus !== 'approved'
 }
 
 /** Mirrors tracks.can_modify_aip_structure(): adding or removing a row. */
 /**
- * Mirrors ppas_read (0035): how much of a document's rows this viewer reads.
+ * Mirrors ppas_read (0040): how much of a document's rows this viewer reads.
  * Not the enforcement, which is RLS: it decides what the screen says about the
  * rows it was not given.
  *
  *   'all'     the document is not a draft, so everyone provisioned reads it
- *   'office'  the head of the office, in its draft: every row
+ *   'office'  the head of the office, in its draft: every row submitted to them
  *   'own'     anyone else working as the office, in its draft: the rows they
  *             wrote, and the rows with no author on record
  *   'none'    anyone else, in a draft: no row at all
@@ -177,10 +201,11 @@ export function canModifyStructure(ctx: EditContext): boolean {
  * The head signs for the rows, not for the folder.
  */
 export function canSubmit(
-  ctx: EditContext, openReturns: number, unapprovedRows = 0,
+  ctx: EditContext, openReturns: number, unapprovedRows = 0, withEncoders = 0,
 ): boolean {
   return (
     ctx.role === 'dept_head' &&
+    withEncoders === 0 &&
     ctx.departmentId === ctx.aipDepartmentId &&
     ['draft', 'returned'].includes(ctx.aipStatus) &&
     openReturns === 0 &&

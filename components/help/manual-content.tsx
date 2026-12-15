@@ -29,6 +29,7 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'aip-documents', title: 'Your documents' },
       { id: 'aip-grid', title: 'Reading the AIP grid' },
       { id: 'aip-adding', title: 'Adding rows and headings' },
+      { id: 'aip-to-head', title: 'Submitting your rows to the Department Head' },
       { id: 'aip-fields', title: 'Filling in a PPA' },
       { id: 'aip-editing', title: 'Editing, deleting and who may' },
       { id: 'aip-profile', title: 'The Project Profile' },
@@ -98,7 +99,7 @@ export const OUTLINE: OutlinePart[] = [
 export const ROLE_START: Record<UserRole, { summary: string; sections: string[] }> = {
   dept_encoder: {
     summary: 'You encode your office’s PPAs and, later, its procurement lines.',
-    sections: ['aip-documents', 'aip-adding', 'aip-fields', 'aip-profile', 'aip-returns', 'ppmp-lines'],
+    sections: ['aip-documents', 'aip-adding', 'aip-to-head', 'aip-fields', 'aip-profile', 'aip-returns', 'ppmp-lines'],
   },
   dept_head: {
     summary: 'You review every line your office encodes and sign for the submission.',
@@ -182,7 +183,7 @@ export function ManualContent() {
         <P>One programme year moves through these stages. Each section of this manual covers one
           or more of them.</P>
         <Flow stages={[
-          { title: 'Encode PPAs', who: 'Department Encoders' },
+          { title: 'Encode PPAs, then submit to the head', who: 'Department Encoders' },
           { title: 'Approve every row, then submit', who: 'Department Head' },
           { title: 'Read every row; approve or return', who: 'City Planning Sector Officer' },
           { title: 'Accept each submission', who: 'City Planning' },
@@ -253,7 +254,7 @@ export function ManualContent() {
           head={['Role', 'Scope', 'What they do']}
           rows={[
             [DEPT, 'One office', 'Encodes PPAs and procurement lines; edits and deletes the rows they wrote.'],
-            [HEAD, 'One office', 'Reviews every row of the office, may edit any of them, submits the AIP, submits and recalls the PPMP.'],
+            [HEAD, 'One office', 'Reviews every row submitted to them, may edit any of them, submits the AIP, submits and recalls the PPMP.'],
             [CPSO, 'City-wide', 'Reads every submitted row, approves or returns it, accepts and reopens submissions, corrects figures on the Consolidated AIP.'],
             [ADMIN, 'City-wide', 'Everything City Planning does, plus Settings, finalising the programme, moving it along the paper trail, opening PPMP encoding and recording ordinances.'],
             [BUDGET, 'City-wide', 'Records allotments and obligations; records the enacted budget and PPA limits.'],
@@ -416,10 +417,30 @@ export function ManualContent() {
         <Callout kind="note" title="A draft is private">
           <p>While an AIP is a draft, an encoder sees only the rows they wrote (and rows with no
             author on record), and the item numbers and totals they see count only those. The
-            department head sees every row of the office. Nobody else, City Planning included,
-            sees any row until the head submits it. A document City Planning reopens is a draft
+            department head sees a row once its encoder submits it. Nobody else, City Planning
+            included, sees any row until the head submits the AIP. A document City Planning reopens is a draft
             again, and private again until it is resubmitted.</p>
         </Callout>
+      </ManualSection>
+
+      <ManualSection id="aip-to-head" title="Submitting your rows to the Department Head" audience={[DEPT, HEAD]}>
+        <P>A new row is a <Ui>Draft</Ui> that only you can see. Your head can read and approve it
+          only after you submit it.</P>
+        <Steps>
+          <Step>Encode all your rows. You can leave and come back; they are saved as you go.</Step>
+          <Step>Choose <Ui>Submit to Department Head</Ui> and confirm. All your draft rows go
+            together, with any your head returned to you. You cannot edit them after that.</Step>
+          <Step>If you need to change one before the head has decided, choose <Ui>Take back from
+            the head</Ui> in its row menu, or <Ui>Take back</Ui> for all of them.</Step>
+          <Step>If the head returns a row it reads <Ui>For revision</Ui>. Correct it, then submit
+            again.</Step>
+        </Steps>
+        <P>You can add more rows after submitting. They start as drafts and go with your next
+          submission.</P>
+        <P>The head sees which encoders still hold rows and how many, but not what they say, and
+          cannot submit the AIP until they are in. If someone has stopped encoding for the office,
+          the head can choose <Ui>Bring in rows left behind</Ui>. <Ui>Filter by encoder</Ui> shows
+          the head one person&apos;s rows at a time. Rows the head adds need no submitting.</P>
       </ManualSection>
 
       <ManualSection id="aip-fields" title="Filling in a PPA" audience={[DEPT, HEAD]}>
@@ -453,8 +474,8 @@ export function ManualContent() {
           caption="Who may edit a row"
           head={['Person', 'May edit and delete']}
           rows={[
-            [DEPT, 'The rows they wrote, and rows with no author on record (those encoded before authorship was tracked).'],
-            [HEAD, 'Any row of their own office.'],
+            [DEPT, 'Until they submit it to the head, and again if it is returned: the rows they wrote, and rows with no author on record (those encoded before authorship was tracked).'],
+            [HEAD, 'Any row of their own office, once its encoder has submitted it.'],
             ['City Planning', 'Edit any office’s figures, on the submission or on the Consolidated AIP, until the programme goes to the LDC. Adding and deleting rows stays on the submission screen.'],
             ['Budget, Accounting, BAC, Viewer', 'Nothing.'],
           ]}
@@ -1112,6 +1133,7 @@ export function ManualContent() {
             <Bullets>
               <li>The row is approved — ask whoever approved it to withdraw the approval.</li>
               <li>Someone else wrote it and you are an encoder — ask them or your head.</li>
+              <li>You submitted it to your head — take it back if they have not decided yet.</li>
               <li>The document is submitted or accepted, or returned and this row was not returned.</li>
               <li>The programme has gone to the LDC — nobody edits after that.</li>
               <li>You are working as a different office — check the header.</li>
@@ -1120,10 +1142,10 @@ export function ManualContent() {
           <Faq q="Rows are missing from a draft.">
             <p>A draft is private. An encoder sees only the rows they wrote, and City Planning, Budget
               and the other offices see none until the department head submits it. The head sees
-              every row.</p>
+              a row once its encoder submits it to them.</p>
           </Faq>
           <Faq q="“Submit to Planning Office” is unavailable.">
-            <p>Every row has to be approved by the head first, and every Development PPA needs a
+            <p>Every encoder has to submit their rows, every row has to be approved by the head, and every Development PPA needs a
               complete Project Profile. Look for rows reading “Not yet checked” or “For revision”.</p>
           </Faq>
           <Faq q="“Accept” is unavailable.">

@@ -102,6 +102,13 @@ select tracks_test.eq(
     where ppa_id = :'trail_ppa'::uuid and action = 'update'),
   1::bigint,
   '68g. A no-op update writes no history');
+select tracks.submit_ppas_to_head(:CMO_AIP::uuid);
+select tracks_test.eq(
+  (select changed_fields from tracks.ppa_revisions
+    where ppa_id = :'trail_ppa'::uuid and action = 'update'
+      and not ('amount_mooe' = any (changed_fields))),
+  array['submitted_to_head_at'],
+  '68h. Submitting it to the head is on the trail too');
 select tracks_test.logout();
 
 -- ---------------------------------------------------------------------------
