@@ -19,8 +19,15 @@ import {
 } from '@/components/ui/table'
 import {
   recordAllotment, recordDisbursement, recordObligation, recordProgress,
+  prepareProgressPhotos,
 } from '@/app/actions/execution'
+import { PhotoPicker, type PickedPhoto } from '@/components/execution/photo-picker'
+import { ProgressReports } from '@/components/execution/progress-reports'
+import { PROGRESS_BUCKET } from '@/lib/execution/photos'
 import { moneyTotal } from '@/lib/format'
+import { createClient } from '@/lib/supabase/browser'
+import { progressSchema } from '@/lib/validations/execution'
+import type { ActionResult } from '@/app/actions/types'
 import type { PpaLedger } from '@/lib/data/execution'
 import type { UserRole } from '@/types/tracks'
 
@@ -64,6 +71,8 @@ export function PpaLedgerPanel({
   const isAccounting = canRecordMoney && (isSuperAdmin || role === 'accounting')
   const isPlanning = isSuperAdmin || role === 'planning_staff' || role === 'planning_admin'
 
+  const mayReport = isPlanning || role === 'dept_encoder' || role === 'dept_head'
+
   const f = ledger.financials
 
   return (
@@ -88,7 +97,7 @@ export function PpaLedgerPanel({
       ) : null}
 
       <Tabs defaultValue="obligations">
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="allotments">Allotments</TabsTrigger>
           <TabsTrigger value="obligations">Obligations</TabsTrigger>
           <TabsTrigger value="disbursements">Disbursements</TabsTrigger>
@@ -144,16 +153,10 @@ export function PpaLedgerPanel({
         </TabsContent>
 
         <TabsContent value="progress" className="mt-4 flex flex-col gap-3">
-          {isPlanning || role === 'dept_encoder' || role === 'dept_head' ? (
+          {mayReport ? (
             <AddButton label="Report progress" onClick={() => setDialog('progress')} />
           ) : null}
-          <LedgerTable
-            head={['As of', 'Complete', 'Remarks']}
-            rows={ledger.progress.map((p) => [
-              p.as_of_date, `${p.percent_complete}%`, p.remarks ?? '—',
-            ])}
-            empty="No physical accomplishment reported yet."
-          />
+          <ProgressReports reports={ledger.progress} canRemove={mayReport} />
         </TabsContent>
       </Tabs>
 
@@ -249,9 +252,55 @@ function RecordDialog({ kind, ppaId, obligations, onClose }: {
 }) {
   const [error, setError] = useState<string | null>(null)
   const [obligationId, setObligationId] = useState<string>(NO_OBLIGATION)
+  const [photos, setPhotos] = useState<PickedPhoto[]>([])
+  const [preparing, setPreparing] = useState(false)
+  const [sending, setSending] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
   if (!kind) return null
+
+  /** The report's photos go to storage first, then the report is saved with them. */
+  async function saveProgress(value: (name: string) => string): Promise<ActionResult> {
+    const report = {
+      ppaId, asOfDate: value('date'), percentComplete: value('percent'), remarks: value('remarks'),
+    }
+    // Asked before anything is sent: a mistyped figure should not cost ten uploads.
+    const checked = progressSchema.safeParse(report)
+    if (!checked.success) return { ok: false, error: checked.error.issues[0]?.message ?? 'Check the figures entered.' }
+
+    const unsent = photos.filter((photo) => !photo.path)
+    const paths = new Map(photos.map((photo) => [photo.key, photo.path]))
+    if (unsent.length > 0) {
+      const slots = await prepareProgressPhotos(ppaId, unsent.length)
+      if (!slots.ok) return slots
+      const storage = createClient().storage.from(PROGRESS_BUCKET)
+      for (const [index, photo] of unsent.entries()) {
+        setSending(`Uploading photo ${index + 1} of ${unsent.length}…`)
+        const slot = slots.data[index]
+        const sent = slot ? await storage
+          .uploadToSignedUrl(slot.path, slot.token, photo.blob, { contentType: 'image/jpeg' }) : null
+        if (!slot || !sent || sent.error) {
+          return {
+            ok: false,
+            error: `Photo ${photos.indexOf(photo) + 1} did not upload, so nothing is saved yet. Check the connection and save again.`,
+          }
+        }
+        paths.set(photo.key, slot.path)
+        setPhotos((current) => current.map((p) => (p.key === photo.key ? { ...p, path: slot.path } : p)))
+      }
+    }
+    setSending(null)
+    return recordProgress({
+      ...report,
+      photos: photos.map((photo) => ({ path: paths.get(photo.key), caption: photo.caption })),
+    })
+  }
+
+  function close() {
+    setPhotos([])
+    setError(null)
+    onClose()
+  }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -279,10 +328,10 @@ function RecordDialog({ kind, ppaId, obligations, onClose }: {
                   payee: value('payee'), particulars: value('particulars'),
                   obligationId: obligationId === NO_OBLIGATION ? '' : obligationId,
                 })
-              : await recordProgress({
-                  ppaId, asOfDate: value('date'),
-                  percentComplete: value('percent'), remarks: value('remarks'),
-                })
+              : await saveProgress(value).catch((): ActionResult => ({
+                  ok: false, error: 'The report was not saved. Check the connection and try again.',
+                }))
+      setSending(null)
 
       if (!result.ok) {
         setError(result.error)
@@ -290,13 +339,14 @@ function RecordDialog({ kind, ppaId, obligations, onClose }: {
       }
       toast.success('Recorded.')
       setObligationId(NO_OBLIGATION)
+      setPhotos([])
       onClose()
     })
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="sm:max-w-lg">
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) close() }}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader><DialogTitle>{TITLES[kind]}</DialogTitle></DialogHeader>
 
         <form onSubmit={submit} className="grid gap-4">
@@ -378,15 +428,22 @@ function RecordDialog({ kind, ppaId, obligations, onClose }: {
             </div>
           ) : null}
 
+          {kind === 'progress' ? (
+            <PhotoPicker photos={photos} onChange={setPhotos} onPreparing={setPreparing}
+                         disabled={pending} />
+          ) : null}
+
           {error ? (
-            <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
             </p>
           ) : null}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Record'}</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={close}>Cancel</Button>
+            <Button type="submit" disabled={pending || preparing} aria-live="polite">
+              {sending ?? (pending ? 'Saving…' : 'Record')}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -940,6 +940,14 @@ type scale match.
   placement, not permission: the officer records the same OBR from the
   workspace and RLS would allow either. Physical progress is not money and is
   still reported from the monitoring side, by the office doing the work.
+- **A progress report may carry photos** (`0041`), up to 10 at a time, each with an
+  optional caption. The browser shrinks each to a JPEG, which drops its GPS position,
+  and sends it straight to the private `tracks-progress` bucket by an address the
+  **server** client signs, because the browser client does not say which office the
+  person works as. `record_progress` then saves the report and its photos in one
+  transaction. `can_report_progress()` is the one rule for the report, the photo and the
+  file. Photos open in a modal and are never edited, only removed; deleting a report or
+  the programme leaves their files in storage.
 - **An allotment needs an approved year and an accepted document** (`0039`).
   `allotments_require_approval` refuses an insert, or a change of PPA or amount,
   unless the period is `approved` or `closed` and the PPA's AIP is `accepted`: both,
@@ -982,11 +990,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 359 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 776 SQL tests against a throwaway Postgres.app database
+npm test             # 362 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 798 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 92 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 93 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

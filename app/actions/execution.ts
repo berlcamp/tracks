@@ -1,11 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { requireSession } from '@/lib/auth/session'
 import {
   allotmentSchema, disbursementSchema, obligationSchema, progressSchema,
 } from '@/lib/validations/execution'
+import { MAX_PHOTOS, PROGRESS_BUCKET } from '@/lib/execution/photos'
 import { routes } from '@/lib/routes'
 import { fail, type ActionResult } from './types'
 
@@ -106,30 +108,72 @@ export async function recordDisbursement(input: unknown): Promise<ActionResult> 
   }
 }
 
+/**
+ * Somewhere to put each photo, one signed address apiece. The file then goes from the
+ * browser straight to storage, so its size never meets the server's request limit. The
+ * address is signed here, not in the browser, because only this client says which office
+ * the person is working as, and the bucket's policy asks.
+ */
+export async function prepareProgressPhotos(
+  ppaId: string, count: number,
+): Promise<ActionResult<{ path: string; token: string }[]>> {
+  try {
+    await requireSession()
+    const id = z.uuid().parse(ppaId)
+    const total = z.number().int().min(1).max(MAX_PHOTOS).parse(count)
+    const supabase = await createClient()
+
+    const slots = await Promise.all(Array.from({ length: total }, async () => {
+      const { data, error } = await supabase.storage.from(PROGRESS_BUCKET)
+        .createSignedUploadUrl(`${id}/${crypto.randomUUID()}.jpg`)
+      if (error) throw new Error(friendly(error.message, 'photo'))
+      return { path: data.path, token: data.token }
+    }))
+    return { ok: true, data: slots }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
 export async function recordProgress(input: unknown): Promise<ActionResult> {
   try {
-    const session = await requireSession()
+    await requireSession()
     const parsed = progressSchema.parse(input)
     const supabase = await createClient()
 
-    const { data, error } = await supabase
-      .from('ppa_progress')
-      .upsert(
-        {
-          ppa_id: parsed.ppaId,
-          as_of_date: parsed.asOfDate,
-          percent_complete: parsed.percentComplete,
-          remarks: parsed.remarks,
-          recorded_by: session.profile.id,
-        },
-        { onConflict: 'ppa_id,as_of_date' },
-      )
-      .select('id')
-
+    const { error } = await supabase.rpc('record_progress', {
+      p_ppa_id: parsed.ppaId,
+      p_as_of: parsed.asOfDate,
+      p_percent: parsed.percentComplete,
+      p_remarks: parsed.remarks,
+      p_photos: parsed.photos,
+    })
     if (error) throw new Error(friendly(error.message, 'progress report'))
+
+    revalidatePath(routes.monitoring)
+    return { ok: true, data: undefined }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/** Takes a photo off its report, and its file with it. */
+export async function removeProgressPhoto(photoId: string): Promise<ActionResult> {
+  try {
+    await requireSession()
+    const supabase = await createClient()
+    const { data, error } = await supabase.from('ppa_progress_photos')
+      .delete().eq('id', z.uuid().parse(photoId)).select('path')
+
+    if (error) throw new Error(friendly(error.message, 'photo'))
     if (!data?.length) {
-      throw new Error('Only the implementing office or City Planning can report progress.')
+      throw new Error('Only the implementing office or City Planning can remove this photo.')
     }
+    // The photo is off the report either way. A file left behind is in a private bucket
+    // that nothing points at, so it is logged and not put to the person.
+    const { error: fileError } = await supabase.storage.from(PROGRESS_BUCKET)
+      .remove(data.map((photo) => photo.path as string))
+    if (fileError) console.error('progress photo file not removed', fileError.message)
 
     revalidatePath(routes.monitoring)
     return { ok: true, data: undefined }

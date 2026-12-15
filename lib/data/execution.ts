@@ -1,6 +1,7 @@
 // Reads for the execution side: allotments, obligations, disbursements and
 // physical progress. Totals come from tracks.v_ppa_financials, never re-summed.
 
+import { PROGRESS_BUCKET } from '@/lib/execution/photos'
 import { createClient } from '@/lib/supabase/server'
 import { readAllPages } from './pages'
 import type { AipPeriod } from '@/types/tracks'
@@ -130,12 +131,27 @@ export interface Allotment {
   remarks: string | null
 }
 
+export interface ProgressPhoto {
+  id: string
+  caption: string | null
+  /** A link good for an hour. Null when storage could not sign one. */
+  url: string | null
+}
+
+export interface ProgressReport {
+  id: string
+  as_of_date: string
+  percent_complete: number
+  remarks: string | null
+  photos: ProgressPhoto[]
+}
+
 export interface PpaLedger {
   financials: PpaFinancials | null
   allotments: Allotment[]
   obligations: Obligation[]
   disbursements: Disbursement[]
-  progress: Array<{ id: string; as_of_date: string; percent_complete: number; remarks: string | null }>
+  progress: ProgressReport[]
 }
 
 export async function getPpaLedger(ppaId: string): Promise<PpaLedger> {
@@ -146,16 +162,36 @@ export async function getPpaLedger(ppaId: string): Promise<PpaLedger> {
     supabase.from('allotments').select('*').eq('ppa_id', ppaId).order('allotment_date'),
     supabase.from('obligations').select('*').eq('ppa_id', ppaId).order('obligation_date'),
     supabase.from('disbursements').select('*').eq('ppa_id', ppaId).order('disbursement_date'),
-    supabase.from('ppa_progress').select('*').eq('ppa_id', ppaId)
-      .order('as_of_date', { ascending: false }),
+    supabase.from('ppa_progress')
+      .select('id, as_of_date, percent_complete, remarks, photos:ppa_progress_photos(id, path, caption, sort_order)')
+      .eq('ppa_id', ppaId)
+      .order('as_of_date', { ascending: false })
+      .order('sort_order', { referencedTable: 'ppa_progress_photos' }),
   ])
+
+  // "Nothing reported" would be the wrong thing to say about a read that failed.
+  if (progress.error) throw new Error(progress.error.message)
+  const reports = progress.data as unknown as Array<
+    Omit<ProgressReport, 'photos'> & { photos: Array<{ id: string; path: string; caption: string | null }> }>
+
+  // The bucket is private, so a photo reaches the browser by a signed link only.
+  const paths = reports.flatMap((r) => r.photos.map((p) => p.path))
+  const signed = paths.length > 0
+    ? (await supabase.storage.from(PROGRESS_BUCKET).createSignedUrls(paths, 60 * 60)).data ?? []
+    : []
+  const urls = new Map(signed.map((s) => [s.path, s.error ? null : s.signedUrl]))
 
   return {
     financials: financials.data ?? null,
     allotments: (allotments.data ?? []) as Allotment[],
     obligations: (obligations.data ?? []) as Obligation[],
     disbursements: (disbursements.data ?? []) as Disbursement[],
-    progress: (progress.data ?? []) as PpaLedger['progress'],
+    progress: reports.map((r) => ({
+      ...r,
+      photos: r.photos.map(({ id, path, caption }) => ({
+        id, caption, url: urls.get(path) ?? null,
+      })),
+    })),
   }
 }
 

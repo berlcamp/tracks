@@ -40,6 +40,12 @@ public = false
 file_size_limit = "20MiB"
 allowed_mime_types = ["application/pdf", "image/png", "image/jpeg", "image/webp"]
 
+# Photographs on progress reports. The app sends every one as a JPEG it has shrunk.
+[storage.buckets.tracks-progress]
+public = false
+file_size_limit = "5MiB"
+allowed_mime_types = ["image/jpeg"]
+
 [auth]
 enabled = true
 site_url = "http://localhost:3000"

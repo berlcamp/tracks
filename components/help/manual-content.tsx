@@ -974,8 +974,14 @@ export function ManualContent() {
         <Steps>
           <Step>Open <Ui>Monitoring</Ui> and click the PPA.</Step>
           <Step>Choose <Ui>Report progress</Ui>, enter the <Ui>Percent complete</Ui>, the
-            <Ui> As of date</Ui> and any <Ui>Remarks</Ui>, and save.</Step>
+            <Ui> As of date</Ui> and any <Ui>Remarks</Ui>.</Step>
+          <Step>To attach photos, choose <Ui>Add photos</Ui>. You may pick several at once, up to 10,
+            and write a caption for each. Photos and captions are both optional.</Step>
+          <Step>Choose <Ui>Record</Ui>.</Step>
         </Steps>
+        <P>Click a photo in the list to open it, and use the arrows to move through that report&apos;s
+          photos. <Ui>Remove photo</Ui> takes one off for good. Reporting the same date again
+          corrects that report and adds any new photos to it.</P>
         <P>Progress never reported stays “not reported”, which is different from 0%.</P>
       </ManualSection>
 

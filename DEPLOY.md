@@ -33,8 +33,8 @@ It creates:
 | | |
 |---|---|
 | Schema | `tracks` only — nothing in `public` |
-| Tables | 30, plus 19 views |
-| Policies | 60 in `tracks`, plus 3 on `storage.objects` scoped to `bucket_id = 'tracks-documents'` |
+| Tables | 31, plus 19 views |
+| Policies | 67 in `tracks`, plus 6 on `storage.objects`, each scoped to `tracks-documents` or `tracks-progress` |
 | Triggers on `auth.users` | **none** — provisioning is lazy, via `tracks.claim_invite()` |
 
 ### Check who will own the functions
@@ -91,6 +91,9 @@ The `tracks-documents` bucket is created by the bundle as **private**. Confirm
 under **Storage** that it is not public. Council resolutions are public
 documents, but a permanent URL anyone can guess is not how they should leave the
 building — the app serves them through 5-minute signed URLs.
+
+`tracks-progress` holds the photographs on progress reports, is private too, and takes
+JPEG files up to 5 MB. Progress screens link to them for an hour at a time.
 
 ## 4. Google OAuth
 
@@ -206,6 +209,7 @@ on the first `create table`.
 | `0038_super_admin_act_as.sql` | **Apply after 0037, before the application.** Lets a super administrator test as any role and office from the header. Adds two functions and replaces `is_super_admin`, `current_role_name` and `current_department_id`, which answer as before for everybody else. No table, row or policy changes. |
 | `0039_allotment_gate.sql` | **Apply after 0038.** Refuses an allotment unless the year is Approved or Closed and the PPA's document is accepted. One function and one trigger; allotments already recorded are not touched. Deploy the application in the same change, for the notice that replaces the button. Either order is safe. |
 | `0040_submit_to_head.sql` | **Apply after 0039, with the file between `begin;` and `commit;`, and deploy the application at once.** An encoder's rows reach the department head only when the encoder submits them. Adds `ppas.submitted_to_head_at`, three triggers and five functions; replaces `v_ppa_review_status`, `v_ppa_rows`, `can_edit_ppa`, `can_edit_row`, `submit_aip` and the read and delete policies on `ppas`. Every row already recorded counts as submitted, so nothing leaves a head's screen. Database first: until the application follows, a new row is private and nothing on screen submits it. |
+| `0041_progress_photos.sql` | **Apply after 0040, with the file between `begin;` and `commit;`, before deploying the application**, which reads the new table on every ledger. Adds `ppa_progress_photos`, three functions, the private `tracks-progress` bucket and three policies on `storage.objects` scoped to it. Changes nothing already recorded. |
 | `supabase/deploy/2026-12-15-clear-test-data.sql` | **One-off, after 0036 (0037 makes no difference to it). Not a migration.** Deletes production's CY 2027 CHO and CMO test documents and Kean's test ledger on the CMO (an allotment, an OBR and a disbursement), keeping Kean's CIO, CPDSO and Tourism documents. It counts first and refuses, changing nothing, unless it finds exactly what was counted on 2026-12-15: 2 documents, 11 rows, 1 allotment, 1 obligation, 1 disbursement, no plan and no enacted limit. |
 | `supabase/deploy/2026-12-15-sample-data-cy2026.sql` | **One-off, after 0037 and the script above, and with the application deployed.** If it was already loaded before 0037, run the removal script and load it again: the loaded rows otherwise keep their office's old sector. Builds a worked CY 2026 programme for demonstrations: an accepted annual AIP for every active office, one document per statutory fund, two supplementals, every reading, the council legs, a year of allotments, OBRs, disbursements and progress, an appropriation ordinance with five enacted limits, and procurement plans in every state (two offices left unopened). **It sets CY 2026 to Approved.** Every reference it writes starts `SAMPLE-`, and the people on it are `(sample)` profiles that cannot sign in. It refuses, changing nothing, if CY 2026 already holds a document. |
 | `supabase/deploy/2026-12-15-remove-sample-data.sql` | **When the demonstrations are over.** Deletes every document whose rows are all `SAMPLE-`, with its plans and money, the `SAMPLE-` ordinance and council legs, and the sample profiles; sets CY 2026 back to Open if nothing is left in it. Real documents are untouched. Use this rather than Settings → Data, which deletes every document in every year. |

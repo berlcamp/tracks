@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_CAPTION, MAX_PHOTOS } from '@/lib/execution/photos'
 
 const money = z
   .string()
@@ -40,8 +41,12 @@ export const progressSchema = z.object({
   ppaId: z.uuid(),
   asOfDate: z.iso.date(),
   percentComplete: z
-    .string().trim()
+    .string().trim().min(1, 'Enter the percent complete')
     .transform((value) => Number(value))
     .pipe(z.number().min(0, 'Between 0 and 100').max(100, 'Between 0 and 100')),
   remarks: z.string().trim().max(1000).optional().transform((v) => (v ? v : null)),
+  photos: z.array(z.object({
+    path: z.string().min(1).max(200),
+    caption: z.string().trim().max(MAX_CAPTION),
+  })).max(MAX_PHOTOS).default([]),
 })

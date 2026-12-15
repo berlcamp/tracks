@@ -25,6 +25,12 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
+/** "2027-03-31" -> "31 March 2027". Parsed from the string, as below. */
+export function longDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}` : iso
+}
+
 /** "2027-01-01" -> "January 2027". Parsed from the string: `new Date()` would
  *  shift the month for anyone east of UTC. */
 export function schedule(iso: string | null | undefined): string {
