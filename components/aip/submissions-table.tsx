@@ -13,6 +13,10 @@ import type { DepartmentSubmissions } from '@/lib/aip/submissions'
 import type { AipSectorTotals, AipTotals } from '@/types/tracks'
 import { cn } from '@/lib/utils'
 
+/** Held at the right edge while the table scrolls sideways under it: in an ordinary
+ *  last column the way into the document was out of sight. Opaque for that reason. */
+const PINNED = 'sticky right-0 w-28 bg-background text-right shadow-[inset_1px_0_0_var(--border)]'
+
 /**
  * One department per band, its submissions nested underneath.
  *
@@ -32,7 +36,7 @@ export function SubmissionsTable<T extends AipTotals & {
   sectorId?: string | null
 }) {
   return (
-    <div className="rounded-lg border border-border">
+    <div className="overflow-hidden rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -44,12 +48,13 @@ export function SubmissionsTable<T extends AipTotals & {
             <TableHead className="text-right">CO</TableHead>
             <TableHead className="text-right">Total</TableHead>
             <TableHead>Status</TableHead>
+            <TableHead className={PINNED}><span className="sr-only">Open</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {groups.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={8} className="py-14 text-center text-muted-foreground">
+              <TableCell colSpan={9} className="py-14 text-center text-muted-foreground">
                 {emptyMessage}
               </TableCell>
             </TableRow>
@@ -58,16 +63,7 @@ export function SubmissionsTable<T extends AipTotals & {
             group.submissions.map((aip, index) => (
               <TableRow key={aip.aip_id}>
                 <TableCell className={cn('font-medium', index > 0 && 'pl-8 text-muted-foreground')}>
-                  {index === 0 ? <span className="block">{aip.department_name}</span> : null}
-                  {/* Under the name, not in a last column: the table scrolls
-                      sideways, and there it was out of sight. */}
-                  <Button asChild size="sm" variant="outline" className={cn(index === 0 && 'mt-1.5')}>
-                    <Link prefetch={false} href={(sectorId
-                      ? routes.aipInSector(aip.aip_id, sectorId)
-                      : routes.aip(aip.aip_id)) as never}>
-                      Open <ArrowRight className="size-4" />
-                    </Link>
-                  </Button>
+                  {index === 0 ? aip.department_name : ''}
                 </TableCell>
                 <TableCell className={index > 0 ? 'text-muted-foreground' : undefined}>
                   {submissionLabel(aip)}
@@ -100,6 +96,15 @@ export function SubmissionsTable<T extends AipTotals & {
                       </Badge>
                     ) : null}
                   </div>
+                </TableCell>
+                <TableCell className={PINNED}>
+                  <Button asChild size="sm" variant="outline">
+                    <Link prefetch={false} href={(sectorId
+                      ? routes.aipInSector(aip.aip_id, sectorId)
+                      : routes.aip(aip.aip_id)) as never}>
+                      Open <ArrowRight className="size-4" />
+                    </Link>
+                  </Button>
                 </TableCell>
               </TableRow>
             )))}
