@@ -7,6 +7,8 @@ export const routes = {
   aips: '/aip',
   aipsFor: (periodId: string) => `/aip?period=${periodId}` as const,
   aip: (id: string) => `/aip/${id}` as const,
+  /** A document opened on the PPAs of one sector. */
+  aipInSector: (id: string, sectorId: string) => `/aip/${id}?sector=${sectorId}` as const,
   aipExport: (id: string) => `/api/aip/${id}/export` as const,
   /**
    * The printable Project Profiles of a document's Development PPAs, one to a

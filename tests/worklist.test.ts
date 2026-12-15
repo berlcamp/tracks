@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  budgetStage, countByStage, groupByDepartment, obligationRate,
+  budgetStage, countByStage, groupByDepartment, groupBySector, obligationRate,
   type DepartmentFields, type MoneyFields, type StageInput,
 } from '@/lib/execution/worklist'
 
@@ -72,8 +72,6 @@ describe('groupByDepartment', () => {
       department_id: department,
       department_code: department.toUpperCase(),
       department_name: `Office of ${department}`,
-      sector_id: 'social',
-      sector_heading: 'SOCIAL SECTOR',
       approved_amount: 0,
       ...row(overrides),
       ...overrides,
@@ -138,5 +136,26 @@ describe('obligationRate', () => {
 
   it('reports an obligation beyond the allotment rather than capping it', () => {
     expect(obligationRate({ allotted: 100, obligated: 150 })).toBe('150.00%')
+  })
+})
+
+describe('groupBySector', () => {
+  const ppa = (department: string, sector: string, sort: number, allotted = 0) => ({
+    department_id: department, department_code: department, department_name: department,
+    sector_id: sector, sector_code: sector, sector_heading: sector, sector_sort: sort,
+    approved_amount: 0, allotted, obligated: 0, disbursed: 0,
+    unobligated_balance: 0, unpaid_obligations: 0,
+  })
+
+  it('stands an office under each sector it has PPAs in, subtotalled apart', () => {
+    const groups = groupBySector([
+      ppa('cmo', 'social', 3, 7), ppa('cmo', 'public', 1, 100), ppa('cho', 'social', 3, 5),
+    ])
+    expect(groups.map((s) => [
+      s.sector_id, s.departments.map((d) => [d.department_id, d.totals.allotted]),
+    ])).toEqual([
+      ['public', [['cmo', 100]]],
+      ['social', [['cmo', 7], ['cho', 5]]],
+    ])
   })
 })

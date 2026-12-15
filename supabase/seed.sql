@@ -12,40 +12,40 @@ insert into tracks.sectors (code, name, sheet_name, heading, summary_label, sort
   ('SOCIAL',   'Social Services',   'SOCIAL SERVICES Sector',   'SOCIAL DEVELOPMENT SECTOR',   'SOCIAL DEVELOPMENT SECTOR',   3)
 on conflict (code) do nothing;
 
--- Departments, in worksheet order within each sector.
-insert into tracks.departments (sector_id, code, name, display_name, code_number, sort_order)
-select s.id, d.code, d.name, dn.display_name, d.code_number, d.sort_order
+-- Departments, in the order the worksheets list them. An office has no sector:
+-- each PPA states its own (0037).
+insert into tracks.departments (code, name, display_name, code_number, sort_order)
+select d.code, d.name, dn.display_name, d.code_number, d.sort_order
 from (values
-  ('PUBLIC',   'CMO',       'City Mayor''s Office',                                    1,  1),
-  ('PUBLIC',   'CVMO',      'City Vice Mayor''s Office',                               2,  2),
-  ('PUBLIC',   'SP-SEC',    'Secretary to the Sangguniang Panlungsod',                 4,  3),
-  ('PUBLIC',   'CAdmO',     'City Administrator''s Office',                           13,  4),
-  ('PUBLIC',   'CHRMO',     'City Human Resource Management Office',                  24,  5),
-  ('PUBLIC',   'CGSO',      'City General Services Office',                           17,  6),
-  ('PUBLIC',   'CPDSO',     'City Planning and Development Services Office',           9,  7),
-  ('PUBLIC',   'CBO',       'City Budget Office',                                      8,  8),
-  ('PUBLIC',   'CTO',       'City Treasurer''s Office',                                5,  9),
-  ('PUBLIC',   'CAO',       'City Accounting Office',                                  7, 10),
-  ('PUBLIC',   'CAssO',     'City Assessor''s Office',                                 6, 11),
-  ('PUBLIC',   'OCBO',      'Office of the City Building Official',                   40, 12),
-  ('PUBLIC',   'CLO',       'City Legal Office',                                      14, 13),
-  ('PUBLIC',   'CIO',       'City Information Office',                                19, 14),
-  ('PUBLIC',   'CCRO',      'City Civil Registrar''s Office',                         12, 15),
-  ('ECONOMIC', 'CAgrO',     'City Agriculture Office',                                20,  1),
-  ('ECONOMIC', 'CVetO',     'City Veterinary Office',                                 15,  2),
-  ('ECONOMIC', 'CCDO',      'City Cooperative Development Office',                    23,  3),
-  ('ECONOMIC', 'CTourismO', 'City Tourism Office',                                    41,  4),
-  ('ECONOMIC', 'PESO',      'Public Employment and Services Office',                  43,  5),
-  ('ECONOMIC', 'CENRO',     'City Environment and Natural Resources Office',          22,  6),
-  ('ECONOMIC', 'CEO',       'City Engineering Office',                                10,  7),
-  ('ECONOMIC', 'CArchO',    'City Architect Office',                                  18,  8),
-  ('SOCIAL',   'CHO',       'City Health Office',                                     11,  1),
-  ('SOCIAL',   'MAAMI',     'Magdalena A. Asis Medical Infirmary',                    38,  2),
-  ('SOCIAL',   'CSWDO',     'City Social Welfare Development Office',                 16,  3),
-  ('SOCIAL',   'CCB',       'City College of Bayugan',                                44,  4),
-  ('SOCIAL',   'CDRRMO',    'City Disaster Risk Reduction and Management Office',     39,  5)
-) as d(sector_code, code, name, code_number, sort_order)
-cross join lateral (select id from tracks.sectors where code = d.sector_code) s
+  ('CMO',       'City Mayor''s Office',                                     1,  1),
+  ('CVMO',      'City Vice Mayor''s Office',                                2,  2),
+  ('SP-SEC',    'Secretary to the Sangguniang Panlungsod',                  4,  3),
+  ('CAdmO',     'City Administrator''s Office',                            13,  4),
+  ('CHRMO',     'City Human Resource Management Office',                   24,  5),
+  ('CGSO',      'City General Services Office',                            17,  6),
+  ('CPDSO',     'City Planning and Development Services Office',            9,  7),
+  ('CBO',       'City Budget Office',                                       8,  8),
+  ('CTO',       'City Treasurer''s Office',                                 5,  9),
+  ('CAO',       'City Accounting Office',                                   7, 10),
+  ('CAssO',     'City Assessor''s Office',                                  6, 11),
+  ('OCBO',      'Office of the City Building Official',                    40, 12),
+  ('CLO',       'City Legal Office',                                       14, 13),
+  ('CIO',       'City Information Office',                                 19, 14),
+  ('CCRO',      'City Civil Registrar''s Office',                          12, 15),
+  ('CAgrO',     'City Agriculture Office',                                 20, 16),
+  ('CVetO',     'City Veterinary Office',                                  15, 17),
+  ('CCDO',      'City Cooperative Development Office',                     23, 18),
+  ('CTourismO', 'City Tourism Office',                                     41, 19),
+  ('PESO',      'Public Employment and Services Office',                   43, 20),
+  ('CENRO',     'City Environment and Natural Resources Office',           22, 21),
+  ('CEO',       'City Engineering Office',                                 10, 22),
+  ('CArchO',    'City Architect Office',                                   18, 23),
+  ('CHO',       'City Health Office',                                      11, 24),
+  ('MAAMI',     'Magdalena A. Asis Medical Infirmary',                     38, 25),
+  ('CSWDO',     'City Social Welfare Development Office',                  16, 26),
+  ('CCB',       'City College of Bayugan',                                 44, 27),
+  ('CDRRMO',    'City Disaster Risk Reduction and Management Office',      39, 28)
+) as d(code, name, code_number, sort_order)
 -- display_name is what prints on the department band row: "City Mayor's Office (CMO)"
 cross join lateral (select d.name || ' (' || d.code || ')' as display_name) dn
 on conflict (code) do nothing;
@@ -98,32 +98,39 @@ with a as (
 insert into tracks.ppas (aip_id, department_id, row_kind, description,
                          implementing_office, start_date, end_date, expected_output,
                          funding_source, amount_ps, amount_mooe, amount_fe, amount_co,
-                         ref_code, sort_order)
+                         ref_code, sort_order, sector_id)
 select a.aip_id, a.department_id, v.row_kind, v.description,
        v.office, v.starts, v.ends, v.expected_output,
-       v.funding, v.ps, v.mooe, 0, v.co, v.ref_code, v.sort_order
+       v.funding, v.ps, v.mooe, 0, v.co, v.ref_code, v.sort_order,
+       (select s.id from tracks.sectors s where s.code = v.sector)
 from a, (values
   ('header', 'General and Administrative Operation',
    null::text, null::date, null::date, null::text, null::text,
-   0::numeric, 0::numeric, 0::numeric, null::text, 1),
+   0::numeric, 0::numeric, 0::numeric, null::text, 1, null::text),
   ('ppa', 'Administrative Cost for Salaries, Wages, and Benefits',
    'City Mayor''s Office', date '2027-01-01', date '2027-12-31',
    'Provided Salaries and Wages for the services rendered by CMO Personnel', 'GF',
-   86222053.00, 0.00, 0.00, '1000-000-2-1-01-001-001-001', 2),
+   86222053.00, 0.00, 0.00, '1000-000-2-1-01-001-001-001', 2, 'PUBLIC'),
   ('ppa', 'Administrative Cost for Travelling (Local)',
    'City Mayor''s Office', date '2027-01-01', date '2027-12-31',
    'Provided Allocation for Transportation, Travel per Diems and Ferriage', 'GF',
-   0.00, 7000000.00, 0.00, '1000-000-2-1-01-001-001-002', 3),
+   0.00, 7000000.00, 0.00, '1000-000-2-1-01-001-001-002', 3, 'PUBLIC'),
   ('ppa', 'Acquisition of Office Supplies',
    'City Mayor''s Office', date '2027-01-01', date '2027-12-31',
    'Procured Office Supplies based on the approved Project Procurement Management Plan', 'GF',
-   0.00, 3500000.00, 0.00, '1000-000-2-1-01-001-001-007', 4),
+   0.00, 3500000.00, 0.00, '1000-000-2-1-01-001-001-007', 4, 'PUBLIC'),
   ('ppa', 'Acquisition of Office Equipment',
    'City Mayor''s Office', date '2027-01-01', date '2027-12-31',
    'Procured Office Equipment based on the approved Project Procurement Management Plan', 'GF',
-   0.00, 0.00, 20000000.00, '1000-000-2-1-01-001-001-0030', 5)
+   0.00, 0.00, 20000000.00, '1000-000-2-1-01-001-001-0030', 5, 'PUBLIC'),
+  -- The same office, another sector: its sheet is Social Services, not the
+  -- CMO's. Coded 3000 in the office's own CY 2027 workbook.
+  ('ppa', 'Provision of Scholarship for Under Graduate',
+   'City Mayor''s Office', date '2027-01-01', date '2027-12-31',
+   'Provided scholarship assistance to qualified under graduate students', 'GF',
+   0.00, 5000000.00, 0.00, '3000-000-2-1-01-001-001-005', 6, 'SOCIAL')
 ) as v(row_kind, description, office, starts, ends, expected_output, funding,
-       ps, mooe, co, ref_code, sort_order)
+       ps, mooe, co, ref_code, sort_order, sector)
 where not exists (select 1 from tracks.ppas p where p.aip_id = (select aip_id from a));
 
 -- ---------------------------------------------------------------------------
@@ -158,23 +165,24 @@ with a as (
 insert into tracks.ppas (aip_id, department_id, row_kind, description,
                          implementing_office, start_date, end_date, expected_output,
                          funding_source, amount_ps, amount_mooe, amount_fe, amount_co,
-                         ref_code, sort_order)
+                         ref_code, sort_order, sector_id)
 select a.aip_id, a.department_id, v.row_kind, v.description,
        v.office, v.starts, v.ends, v.expected_output,
-       v.funding, v.ps, v.mooe, 0, v.co, v.ref_code, v.sort_order
+       v.funding, v.ps, v.mooe, 0, v.co, v.ref_code, v.sort_order,
+       (select s.id from tracks.sectors s where s.code = v.sector)
 from a, (values
   ('ppa', 'Acquisition of One (1) Unit Rescue Vehicle',
    'City Mayor''s Office', date '2027-07-01', date '2027-12-31',
    'Procured one rescue vehicle for the City Disaster Risk Reduction Office', 'GF',
    0.00::numeric, 0.00::numeric, 12000000.00::numeric,
-   '1000-000-2-1-01-001-002-001', 1),
+   '1000-000-2-1-01-001-002-001', 1, 'PUBLIC'),
   ('ppa', 'Additional Support to the City Peace and Order Council',
    'City Mayor''s Office', date '2027-07-01', date '2027-12-31',
    'Conducted additional peace and order activities in the second semester', 'GF',
    0.00, 2500000.00, 0.00,
-   '1000-000-2-1-01-001-002-002', 2)
+   '1000-000-2-1-01-001-002-002', 2, 'PUBLIC')
 ) as v(row_kind, description, office, starts, ends, expected_output, funding,
-       ps, mooe, co, ref_code, sort_order)
+       ps, mooe, co, ref_code, sort_order, sector)
 where not exists (select 1 from tracks.ppas p where p.aip_id = (select aip_id from a));
 
 -- ---------------------------------------------------------------------------

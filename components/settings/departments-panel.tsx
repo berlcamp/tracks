@@ -8,41 +8,31 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { SettingsTable, TableCell, TableRow } from './settings-table'
 import { FormField } from './sectors-panel'
 import { upsertDepartment } from '@/app/actions/settings'
-import type { Department, Sector } from '@/types/tracks'
+import type { Department } from '@/types/tracks'
 
 /**
- * A department belongs to exactly one sector — that is what decides which
- * worksheet its rows print on, and it is the assumption the whole consolidated
- * layout rests on.
+ * An office has no sector. Each PPA states its own, and an office's rows print on
+ * every sector sheet its PPAs belong to.
  */
-export function DepartmentsPanel({
-  departments, sectors,
-}: {
-  departments: Department[]
-  sectors: Sector[]
-}) {
+export function DepartmentsPanel({ departments }: { departments: Department[] }) {
   const [editing, setEditing] = useState<Department | null>(null)
   const [open, setOpen] = useState(false)
-  const sectorName = (id: string) => sectors.find((s) => s.id === id)?.code ?? '—'
 
   return (
     <>
       <SettingsTable
-        description="Each department prints under one sector. The band row shows the name with its code appended, so the two cannot drift apart."
+        description="The sector is chosen on each PPA, not here. Order is the office's place within every sector's sheet. The band row shows the name with its code appended, so the two cannot drift apart."
         addLabel="Add department"
         onAdd={() => { setEditing(null); setOpen(true) }}
-        head={['Code', 'Name', 'Sector', 'SUMMARY no.', 'Order', 'Status', '']}
+        head={['Code', 'Name', 'SUMMARY no.', 'Order', 'Status', '']}
       >
         {departments.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+            <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
               No departments yet.
             </TableCell>
           </TableRow>
@@ -51,7 +41,6 @@ export function DepartmentsPanel({
           <TableRow key={department.id}>
             <TableCell className="font-medium">{department.code}</TableCell>
             <TableCell>{department.name}</TableCell>
-            <TableCell>{sectorName(department.sector_id)}</TableCell>
             <TableCell className="tabular-nums">{department.code_number ?? '—'}</TableCell>
             <TableCell className="tabular-nums">{department.sort_order}</TableCell>
             <TableCell>
@@ -69,8 +58,7 @@ export function DepartmentsPanel({
         ))}
       </SettingsTable>
 
-      <DepartmentDialog department={editing} sectors={sectors} open={open}
-                        onOpenChange={setOpen} />
+      <DepartmentDialog department={editing} open={open} onOpenChange={setOpen} />
     </>
   )
 }
@@ -82,13 +70,12 @@ export function DepartmentsPanel({
  * The reset used to live in the Dialog's own `onOpenChange`, which never ran:
  * the panel opens this by setting state directly, and Radix calls
  * `onOpenChange` only for interactions it owns. Radix does unmount the content,
- * so the `defaultValue` text inputs were fine — but Sector and Active are
- * `useState` on this component, which stayed mounted, so they showed the
- * previously edited department's values.
+ * so the `defaultValue` text inputs were fine — but Active is `useState` on this
+ * component, which stayed mounted, so it showed the previously edited
+ * department's value.
  */
-function DepartmentDialog({ department, sectors, open, onOpenChange }: {
+function DepartmentDialog({ department, open, onOpenChange }: {
   department: Department | null
-  sectors: Sector[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -99,7 +86,6 @@ function DepartmentDialog({ department, sectors, open, onOpenChange }: {
           <DepartmentForm
             key={department?.id ?? 'new'}
             department={department}
-            sectors={sectors}
             onOpenChange={onOpenChange}
           />
         ) : null}
@@ -108,13 +94,11 @@ function DepartmentDialog({ department, sectors, open, onOpenChange }: {
   )
 }
 
-function DepartmentForm({ department, sectors, onOpenChange }: {
+function DepartmentForm({ department, onOpenChange }: {
   department: Department | null
-  sectors: Sector[]
   onOpenChange: (open: boolean) => void
 }) {
   const [error, setError] = useState<string | null>(null)
-  const [sectorId, setSectorId] = useState(department?.sector_id ?? sectors[0]?.id ?? '')
   const [active, setActive] = useState(department?.active ?? true)
   const [pending, startTransition] = useTransition()
 
@@ -123,8 +107,7 @@ function DepartmentForm({ department, sectors, onOpenChange }: {
         <DialogHeader>
           <DialogTitle>{department ? 'Edit department' : 'Add department'}</DialogTitle>
           <DialogDescription>
-            Moving a department to another sector moves every one of its rows to that
-            worksheet.
+            The office&apos;s name and code as the AIP form prints them.
           </DialogDescription>
         </DialogHeader>
 
@@ -137,7 +120,6 @@ function DepartmentForm({ department, sectors, onOpenChange }: {
             startTransition(async () => {
               const result = await upsertDepartment({
                 id: department?.id,
-                sectorId,
                 code: String(form.get('code') ?? ''),
                 name: String(form.get('name') ?? ''),
                 codeNumber: String(form.get('codeNumber') ?? ''),
@@ -150,23 +132,8 @@ function DepartmentForm({ department, sectors, onOpenChange }: {
             })
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Code" name="code" defaultValue={department?.code} required
-                       placeholder="CMO" />
-            <div className="grid gap-2">
-              <Label>Sector</Label>
-              <Select value={sectorId} onValueChange={setSectorId}>
-                <SelectTrigger><SelectValue placeholder="Choose a sector" /></SelectTrigger>
-                <SelectContent>
-                  {sectors.map((sector) => (
-                    <SelectItem key={sector.id} value={sector.id}>
-                      {sector.code} — {sector.heading}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          <FormField label="Code" name="code" defaultValue={department?.code} required
+                     placeholder="CMO" />
 
           <FormField label="Name" name="name" defaultValue={department?.name} required
                      placeholder="City Mayor's Office"

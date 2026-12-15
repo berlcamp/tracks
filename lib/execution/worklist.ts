@@ -60,8 +60,6 @@ export interface DepartmentFields {
   department_id: string
   department_code: string
   department_name: string
-  sector_id: string
-  sector_heading: string
 }
 
 /** The money a subtotal adds up — the three columns on screen, and the programme. */
@@ -82,8 +80,6 @@ export interface DepartmentGroup<T> {
   department_id: string
   department_code: string
   department_name: string
-  sector_id: string
-  sector_heading: string
   rows: T[]
   /** Rows in this group with something still owed on them, over the rows given. */
   outstanding: number
@@ -96,8 +92,8 @@ export interface DepartmentGroup<T> {
  *
  * Both screens read office by office: a clerk works one department's OBRs at a
  * time and rings that office about them, and the monitoring report is read by
- * the office whose utilisation it states. The rows arrive sorted by sector then department, so the groups
- * come out in the order the programme is printed in; keying by department id
+ * the office whose utilisation it states. The rows arrive sorted by office, so the groups come out in
+ * the order the offices are printed in; keying by department id
  * rather than trusting that contiguity means an office split across the input
  * is still ONE band, not two saying the same name.
  *
@@ -125,8 +121,6 @@ export function groupByDepartment<T extends DepartmentFields & MoneyFields>(
         department_id: row.department_id,
         department_code: row.department_code,
         department_name: row.department_name,
-        sector_id: row.sector_id,
-        sector_heading: row.sector_heading,
         rows: [],
         outstanding: 0,
         totals: {
@@ -146,6 +140,43 @@ export function groupByDepartment<T extends DepartmentFields & MoneyFields>(
     group.totals.unpaid += Number(row.unpaid_obligations)
   }
   return [...groups.values()]
+}
+
+/** The sector a row belongs to: the PPA's own, so one office may stand in several. */
+export interface SectorFields {
+  sector_id: string
+  sector_code: string
+  sector_heading: string
+  sector_sort: number
+}
+
+export interface SectorGroup<T> {
+  sector_id: string
+  sector_heading: string
+  departments: Array<DepartmentGroup<T>>
+}
+
+/**
+ * The rows banded by sector and then by office, as the AIP form prints them. An
+ * office with PPAs in two sectors has a band, and a subtotal, under each.
+ */
+export function groupBySector<T extends SectorFields & DepartmentFields & MoneyFields>(
+  rows: T[],
+): Array<SectorGroup<T>> {
+  const sectors = new Map<string, T[]>()
+  for (const row of rows) {
+    const list = sectors.get(row.sector_id)
+    if (list) list.push(row)
+    else sectors.set(row.sector_id, [row])
+  }
+  return [...sectors.values()]
+    .sort(([a], [b]) =>
+      a!.sector_sort - b!.sector_sort || a!.sector_code.localeCompare(b!.sector_code))
+    .map((list) => ({
+      sector_id: list[0]!.sector_id,
+      sector_heading: list[0]!.sector_heading,
+      departments: groupByDepartment(list),
+    }))
 }
 
 /**

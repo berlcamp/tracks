@@ -6,12 +6,11 @@
 // and shows the combined figure only where it is genuinely the sum of several
 // documents.
 
-import type { AipTotals } from '@/types/tracks'
+import type { AipSectorTotals, AipTotals } from '@/types/tracks'
 
 export interface DepartmentSubmissions<T extends AipTotals = AipTotals> {
   departmentId: string
   departmentName: string
-  sectorCode: string
   /** Annual first, then supplementals in filing order. */
   submissions: T[]
   /** Sum across every submission. Equals the annual's own total when there are none. */
@@ -29,7 +28,6 @@ export function groupSubmissions<T extends AipTotals>(rows: T[]): DepartmentSubm
       entry = {
         departmentId: row.department_id,
         departmentName: row.department_name,
-        sectorCode: row.sector_code,
         submissions: [],
         combinedTotal: 0,
         hasSupplementals: false,
@@ -49,6 +47,41 @@ export function groupSubmissions<T extends AipTotals>(rows: T[]): DepartmentSubm
   }
 
   return order.map((id) => byDepartment.get(id)!)
+}
+
+export interface SubmissionFilter {
+  sectorId?: string | null
+  departmentId?: string | null
+}
+
+/**
+ * Submissions narrowed to one office, one sector, or both.
+ *
+ * A document is not IN a sector: its PPAs are. So filtering by sector keeps the
+ * documents holding at least one PPA of that sector, and states each one's count
+ * and money for that sector alone, as v_aip_sector_totals computed them. The
+ * screen says so, because the same column otherwise means the whole document.
+ */
+export function filterSubmissions<T extends AipTotals & { sectors: AipSectorTotals[] }>(
+  rows: T[], { sectorId, departmentId }: SubmissionFilter,
+): T[] {
+  return rows
+    .filter((row) => !departmentId || row.department_id === departmentId)
+    .flatMap((row) => {
+      if (!sectorId) return [row]
+      const within = row.sectors.find((s) => s.sector_id === sectorId)
+      return within
+        ? [{
+            ...row,
+            ppa_count: within.ppa_count,
+            total_ps: within.total_ps,
+            total_mooe: within.total_mooe,
+            total_fe: within.total_fe,
+            total_co: within.total_co,
+            total_amount: within.total_amount,
+          }]
+        : []
+    })
 }
 
 /**

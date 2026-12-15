@@ -25,6 +25,9 @@ export const ppaSchema = z
     // allows null only because rows encoded before 0033 have none.
     category: z.union([z.enum(['ps', 'mooe', 'development']), z.literal('')]).optional()
       .transform((value) => (value ? value : null)),
+    // Required of a PPA and absent from a heading, as ppas_sector_by_kind has it.
+    sectorId: z.union([z.uuid(), z.literal('')]).optional()
+      .transform((value) => (value ? value : null)),
     refCode: optionalText,
     description: z.string().trim().min(1, 'A description is required').max(2000),
     implementingOffice: optionalText,
@@ -48,6 +51,10 @@ export const ppaSchema = z
   .refine((v) => v.rowKind === 'header' || v.category !== null, {
     message: 'Choose a category: Personal Services, MOOE or Development PPA',
     path: ['category'],
+  })
+  .refine((v) => v.rowKind === 'header' || v.sectorId !== null, {
+    message: 'Choose the sector this PPA belongs to',
+    path: ['sectorId'],
   })
   .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
     message: 'Completion cannot be before the start',

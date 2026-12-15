@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { __test } from '@/lib/aip/export-data'
+import { inWorksheetOrder } from '@/lib/aip/document-order'
 import { buildGrid } from '@/lib/aip/grid-model'
 import type { PpaRowView } from '@/types/tracks'
 
@@ -33,7 +34,8 @@ function exportRow(entry: (typeof DOCUMENT)[number]) {
     item_no: entry.itemNo,
     description: entry.text,
     sector_sort: 1, department_sort: 1,
-    sector_id: 'sec-social', department_id: 'dep-cho',
+    sector_id: entry.kind === 'header' ? null : 'sec-social',
+    aip_id: 'aip-1', department_id: 'dep-cho', department_code: 'CHO',
   }
 }
 
@@ -81,9 +83,51 @@ describe('sortForExport', () => {
 
   it('agrees with the grid, row for row', () => {
     const printed = sortForExport(SCRAMBLED.map(exportRow) as never).map((r) => r.id)
-    const onScreen = buildGrid(SCRAMBLED.map(gridRow).sort((a, b) => a.sort_order - b.sort_order))
+    const onScreen = buildGrid(inWorksheetOrder(SCRAMBLED.map(gridRow)))
       .flatMap((entry) =>
         entry.kind === 'ppa' || entry.kind === 'group' ? [entry.row.id] : [])
     expect(printed).toEqual(onScreen)
+  })
+})
+
+describe('a document whose PPAs are in two sectors', () => {
+  const sector = (id: string | null, sort: number | null) => ({
+    sector_id: id, sector_code: id, sector_heading: id, sector_sheet_name: id, sector_sort: sort,
+  })
+  const at = (id: string, sortOrder: number, of: ReturnType<typeof sector>, over: object = {}) => ({
+    id, aip_id: 'aip-1', row_kind: of.sector_id ? 'ppa' as const : 'header' as const,
+    sort_order: sortOrder, department_id: 'cmo', department_code: 'CMO', department_sort: 1,
+    ...of, ...over,
+  })
+  const PUBLIC = sector('public', 1)
+  const SOCIAL = sector('social', 3)
+  const NONE = sector(null, null)
+  const placed = (rows: ReturnType<typeof at>[]) =>
+    inWorksheetOrder(rows).map((r) => `${r.sector_id}:${r.id}`)
+
+  it('prints each sector apart, keeping the document\'s line within it', () => {
+    expect(placed([at('c', 3, PUBLIC), at('b', 2, SOCIAL), at('a', 1, PUBLIC)]))
+      .toEqual(['public:a', 'public:c', 'social:b'])
+  })
+
+  it('repeats a heading over each sector it captions, and only there', () => {
+    expect(placed([
+      at('h1', 1, NONE), at('a', 2, PUBLIC), at('b', 3, SOCIAL),
+      at('h2', 4, NONE), at('h3', 5, NONE), at('c', 6, SOCIAL),
+    ])).toEqual([
+      'public:h1', 'public:a',
+      'social:h1', 'social:b', 'social:h2', 'social:h3', 'social:c',
+    ])
+  })
+
+  it('keeps a heading just added at the end, and one in an empty document', () => {
+    expect(placed([at('a', 1, SOCIAL), at('h', 2, NONE)])).toEqual(['social:a', 'social:h'])
+    expect(placed([at('h', 1, NONE)])).toEqual(['null:h'])
+  })
+
+  it('puts every office of a sector together, offices in order', () => {
+    const cho = { aip_id: 'aip-2', department_id: 'cho', department_code: 'CHO', department_sort: 24 }
+    expect(placed([at('x', 1, SOCIAL, cho), at('a', 1, PUBLIC), at('b', 2, SOCIAL)]))
+      .toEqual(['public:a', 'social:b', 'social:x'])
   })
 })

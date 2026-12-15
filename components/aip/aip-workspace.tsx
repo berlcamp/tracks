@@ -26,7 +26,7 @@ import {
 } from '@/lib/auth/permissions'
 import { routes } from '@/lib/routes'
 import type {
-  Aip, AipPeriod, AipTotals, Department, PpaRowView, ReviewDecision,
+  Aip, AipPeriod, AipTotals, Department, PpaRowView, ReviewDecision, Sector,
 } from '@/types/tracks'
 
 /**
@@ -36,13 +36,16 @@ import type {
  * cannot do; the database is what actually refuses.
  */
 export function AipWorkspace({
-  aip, period, department, rows, siblings, ctx, fundLabel,
+  aip, period, department, rows, siblings, sectors, initialSectorId, ctx, fundLabel,
 }: {
   aip: Aip
   period: AipPeriod
   department: Department
   rows: PpaRowView[]
   siblings: AipTotals[]
+  sectors: Sector[]
+  /** The sector Submissions was filtered by, so the grid opens on it. */
+  initialSectorId?: string
   ctx: EditContext
   /** "20% CDF" when this document is a statutory filing, else null. */
   fundLabel?: string | null
@@ -64,6 +67,7 @@ export function AipWorkspace({
 
   const openReturns = rows.filter((row) => row.is_returned).length
   const programmeRows = rows.filter((row) => row.row_kind === 'ppa')
+    .sort((a, b) => Number(a.item_no) - Number(b.item_no))
   const unread = programmeRows.filter((row) => row.review_status !== 'approved').length
   const stage = reviewStage(aip.status)
   const reading = draftReading(ctx)
@@ -258,6 +262,7 @@ export function AipWorkspace({
 
       <AipGrid
         rows={rows}
+        initialSectorId={initialSectorId}
         showDepartmentBands={false}
         canAddRow={mayAdd}
         canReview={mayReview}
@@ -286,6 +291,7 @@ export function AipWorkspace({
 
       <PpaDialog
         aipId={aip.id}
+        sectors={sectors}
         row={editing}
         anchor={anchor}
         placement={placement}

@@ -20,6 +20,7 @@ const TOTAL = 2500
 const ppaRows = Array.from({ length: TOTAL }, (_, i) => ({
   id: `ppa-${i}`, aip_id: 'aip', period_id: 'period', aip_kind: 'annual', fund_id: null,
   row_kind: 'ppa', is_returned: true, planning_status: 'pending',
+  sector_id: 's', sector_code: 'S', department_code: 'D',
   sector_sort: 1, department_sort: 1, sort_order: i,
 }))
 

@@ -1,15 +1,19 @@
 import { notFound } from 'next/navigation'
 import { requireSession } from '@/lib/auth/session'
-import { getAipDetail } from '@/lib/data/aip'
+import { getAipDetail, getSectors } from '@/lib/data/aip'
 import { AipWorkspace } from '@/components/aip/aip-workspace'
 import type { EditContext } from '@/lib/auth/permissions'
 
 export const dynamic = 'force-dynamic'
 
-export default async function AipPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const session = await requireSession()
-  const detail = await getAipDetail(id)
+export default async function AipPage({ params, searchParams }: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ sector?: string }>
+}) {
+  const [{ id }, { sector }] = await Promise.all([params, searchParams])
+  const [session, detail, sectors] = await Promise.all([
+    requireSession(), getAipDetail(id), getSectors(),
+  ])
 
   // RLS already returns nothing for an AIP the caller may not read, so a missing
   // detail is genuinely "not found" from this user's point of view.
@@ -32,6 +36,8 @@ export default async function AipPage({ params }: { params: Promise<{ id: string
       department={detail.department}
       rows={detail.rows}
       siblings={detail.siblings}
+      sectors={sectors}
+      initialSectorId={sector}
       fundLabel={detail.fundLabel}
       ctx={ctx}
     />

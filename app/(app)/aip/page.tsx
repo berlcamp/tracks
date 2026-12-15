@@ -1,20 +1,21 @@
 import { requireSession } from '@/lib/auth/session'
-import { getPeriods, listAips, resolvePeriod } from '@/lib/data/aip'
+import { getPeriods, getSectors, listAips, resolvePeriod } from '@/lib/data/aip'
 import { isDepartmentUser } from '@/lib/auth/permissions'
 import { PeriodPicker } from '@/components/aip/period-picker'
 import { StartAipButton } from '@/components/aip/start-aip-button'
+import { SubmissionFilters } from '@/components/aip/submission-filters'
 import { SubmissionsTable } from '@/components/aip/submissions-table'
-import { groupSubmissions } from '@/lib/aip/submissions'
+import { filterSubmissions, groupSubmissions } from '@/lib/aip/submissions'
 import { listStartableFunds } from '@/lib/data/statutory'
 
 export default async function AipListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string }>
+  searchParams: Promise<{ period?: string; sector?: string; department?: string }>
 }) {
-  const { period: requestedPeriod } = await searchParams
-  const [session, period, periods] = await Promise.all([
-    requireSession(), resolvePeriod(requestedPeriod), getPeriods(),
+  const { period: requestedPeriod, sector, department } = await searchParams
+  const [session, period, periods, sectors] = await Promise.all([
+    requireSession(), resolvePeriod(requestedPeriod), getPeriods(), getSectors(),
   ])
 
   if (!period) {
@@ -35,9 +36,18 @@ export default async function AipListPage({
     departmentScoped && isCurrentPeriod
       ? listStartableFunds(session.department!.id, period.id) : [],
   ])
-  const rows = departmentScoped
+  const own = departmentScoped
     ? all.filter((a) => a.department_id === session.department!.id)
     : all
+
+  // An id nobody has on this screen filters nothing, like a stale `?period=`.
+  const sectorId = sectors.find((s) => s.id === sector)?.id ?? null
+  const offices = [...new Map(all.map((a) => [a.department_id, a.department_name]))]
+    .map(([id, name]) => ({ id, name }))
+  const departmentId = departmentScoped
+    ? null : offices.find((o) => o.id === department)?.id ?? null
+  const isFiltered = sectorId !== null || departmentId !== null
+  const rows = filterSubmissions(own, { sectorId, departmentId })
 
   // The annual programme and the statutory funds are separate documents and are
   // never shown as one list. A statutory filing is `kind = 'annual'` too, so
@@ -45,7 +55,9 @@ export default async function AipListPage({
   const annual = rows.filter((a) => !a.fund_id)
   const statutory = rows.filter((a) => a.fund_id)
 
-  const hasAnnual = annual.some((a) => a.kind === 'annual')
+  // Whether the office may start a document is about what it has filed, not about
+  // what the filter leaves on screen.
+  const hasAnnual = own.some((a) => !a.fund_id && a.kind === 'annual')
   const startableFunds = hasAnnual ? fundsToStart : []
 
   // A department's supplementals sit under its annual AIP. They are separate
@@ -87,9 +99,29 @@ export default async function AipListPage({
         </div>
       </div>
 
+      {own.length > 0 ? (
+        <SubmissionFilters
+          sectors={sectors.filter((s) => s.active || s.id === sectorId)}
+          departments={departmentScoped ? [] : offices}
+          sectorId={sectorId}
+          departmentId={departmentId}
+        />
+      ) : null}
+
+      {sectorId ? (
+        <p className="text-sm text-muted-foreground">
+          Items and amounts count only the {sectors.find((s) => s.id === sectorId)?.name} PPAs
+          of each document. A document with none is left out
+          {departmentScoped ? '.' : ', and so is a draft, which only its own office can read.'}
+        </p>
+      ) : null}
+
       <SubmissionsTable
         groups={grouped}
-        emptyMessage={`No submissions for CY ${period.year} yet.`}
+        sectorId={sectorId}
+        emptyMessage={isFiltered
+          ? 'No submissions match these filters.'
+          : `No submissions for CY ${period.year} yet.`}
       />
 
       {/* The statutory funds are a second table and never the same one. Each is
@@ -106,6 +138,7 @@ export default async function AipListPage({
           </div>
           <SubmissionsTable
             groups={groupedStatutory}
+            sectorId={sectorId}
             emptyMessage="No statutory documents for this year yet."
           />
         </div>

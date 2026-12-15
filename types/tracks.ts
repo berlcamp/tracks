@@ -42,9 +42,9 @@ export interface Sector {
   active: boolean
 }
 
+/** An office has no sector: each PPA states its own (0037). */
 export interface Department {
   id: string
-  sector_id: string
   code: string
   name: string
   display_name: string
@@ -114,11 +114,13 @@ export interface PpaRowView {
   department_code: string
   department_name: string
   department_sort: number
-  sector_id: string
-  sector_code: string
-  sector_heading: string
-  sector_sheet_name: string
-  sector_sort: number
+  /** The PPA's own sector. Null on a heading as the view returns it; the reads in
+   *  lib/data/aip.ts give a heading the sector of the rows it captions. */
+  sector_id: string | null
+  sector_code: string | null
+  sector_heading: string | null
+  sector_sheet_name: string | null
+  sector_sort: number | null
   row_kind: PpaRowKind
   /** null on a header — a caption takes no number and consumes none. */
   item_no: number | null
@@ -240,10 +242,6 @@ export interface AipTotals {
   department_name: string
   code_number: number | null
   department_sort: number
-  sector_id: string
-  sector_code: string
-  sector_summary_label: string
-  sector_sort: number
   ppa_count: number
   total_ps: number
   total_mooe: number
@@ -254,6 +252,21 @@ export interface AipTotals {
   fund_id: string | null
   fund_code: string | null
   fund_label: string | null
+}
+
+/** A row of tracks.v_aip_sector_totals: one document's PPAs in one sector. */
+export interface AipSectorTotals {
+  aip_id: string
+  sector_id: string
+  sector_code: string
+  sector_name: string
+  sector_sort: number
+  ppa_count: number
+  total_ps: number
+  total_mooe: number
+  total_fe: number
+  total_co: number
+  total_amount: number
 }
 
 export interface SectorTotals {

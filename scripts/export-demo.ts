@@ -16,7 +16,10 @@ import { writeFile } from 'node:fs/promises'
 import { assembleExportData } from '../lib/aip/assemble'
 import { buildAipWorkbook } from '../lib/aip/workbook'
 import { bandPpmpRows, buildPpmpWorkbook } from '../lib/ppmp/workbook'
-import { toAmountSet, toDepartmentTotal, toPpaRowSource, toSectorTotal } from '../lib/aip/query'
+import { inWorksheetOrder } from '../lib/aip/document-order'
+import {
+  isPlaced, toAmountSet, toDepartmentTotal, toPpaRowSource, toSectorTotal, type VPpaRow,
+} from '../lib/aip/query'
 
 const DB = process.env.TRACKS_DB ?? 'tracks_demo'
 const OUT = process.argv[2] ?? 'CY2027-AIP-Consolidated.xlsx'
@@ -70,19 +73,21 @@ async function main() {
 
   const { rows: ppaRows } = await client.query(
     `select * from tracks.v_ppa_rows
-      where period_id = $1 and aip_kind = 'annual'
-      order by sector_sort, department_sort, sort_order`,
+      where period_id = $1 and aip_kind = 'annual' and fund_id is null`,
     [period.id],
   )
 
   const { rows: deptTotals } = await client.query(
-    `select * from tracks.v_aip_totals where period_id = $1 and kind = 'annual'`, [period.id],
+    `select * from tracks.v_department_sector_totals
+      where period_id = $1 and kind = 'annual' and fund_id is null`, [period.id],
   )
   const { rows: sectorTotals } = await client.query(
-    `select * from tracks.v_sector_totals where period_id = $1 and kind = 'annual'`, [period.id],
+    `select * from tracks.v_sector_totals
+      where period_id = $1 and kind = 'annual' and fund_id is null`, [period.id],
   )
   const { rows: periodTotals } = await client.query(
-    `select * from tracks.v_period_totals where period_id = $1 and kind = 'annual'`, [period.id],
+    `select * from tracks.v_period_totals
+      where period_id = $1 and kind = 'annual' and fund_id is null`, [period.id],
   )
 
   const { rows: issued } = await client.query(
@@ -100,7 +105,7 @@ async function main() {
     draftLabel: period.draft_label,
     ntaAmount: period.nta_amount === null ? null : Number(period.nta_amount),
     scope: 'consolidated',
-    rows: ppaRows.map((r) =>
+    rows: inWorksheetOrder(ppaRows as VPpaRow[]).filter(isPlaced).map((r) =>
       toPpaRowSource(r, {
         summaryLabel: summaryLabels.get(r.sector_id) ?? r.sector_heading,
         codeNumber: codeNumbers.get(r.department_id) ?? null,

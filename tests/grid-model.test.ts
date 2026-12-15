@@ -201,3 +201,34 @@ describe('filterRows', () => {
     expect(filterRows(rows, '10-001-001-003').map((r) => r.id)).toEqual(['3'])
   })
 })
+
+describe('the sector filter', () => {
+  const social = { sector_id: 'sec-social', sector_heading: 'SOCIAL', sector_sort: 3 }
+  const rows = [
+    header('h1', 'GAO'), row({ id: '1' }),
+    header('h1', 'GAO', social), row({ id: '2', ...social }),
+  ]
+
+  it('keeps one sector\'s PPAs and the heading standing over them', () => {
+    expect(filterRows(rows, '', 'all', 'sec-social').map((r) => r.id)).toEqual(['h1', '2'])
+  })
+
+  it('gives a heading printed twice two keys', () => {
+    const keys = buildGrid(rows).map((r) => r.key)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('does not let a heading borrow a match from the next sector', () => {
+    const named = [header('h1', 'GAO'), row({ id: '1' }),
+      header('h2', 'AID'), row({ id: '2', description: 'Scholarship', ...social })]
+    expect(filterRows(named, 'scholarship').map((r) => r.id)).toEqual(['2'])
+  })
+})
+
+describe('a document holding only a heading', () => {
+  it('shows it without a sector band', () => {
+    const none = { sector_id: null, sector_code: null, sector_heading: null, sector_sort: null }
+    expect(kinds(buildGrid([header('h1', 'GAO', none)], { showDepartmentBands: false })))
+      .not.toContain('sector')
+  })
+})

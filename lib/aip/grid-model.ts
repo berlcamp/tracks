@@ -25,14 +25,16 @@ export type GridRow =
   | { kind: 'sectorTotal'; key: string; label: string; totals: AmountTotals; filtered: boolean }
 
 export interface BuildGridOptions {
-  /** Show the sector band rows. A department AIP has only one sector, but the
-   *  office still expects to see it named — it is on their printout. */
+  /** Show the sector band rows. */
   showSectorBands?: boolean
   /** Show department band rows. Off for a single-department grid. */
   showDepartmentBands?: boolean
   /** True when a filter is active, so subtotal rows can say so. */
   filtered?: boolean
 }
+
+/** The sector filter's "no filter". */
+export const ALL_SECTORS = 'all'
 
 const EMPTY: AmountTotals = { ps: 0, mooe: 0, fe: 0, co: 0, total: 0 }
 
@@ -47,7 +49,9 @@ function add(a: AmountTotals, row: PpaRowView): AmountTotals {
 }
 
 /**
- * Rows must already be in worksheet order (see sortWorksheet).
+ * Rows must already be in worksheet order (see inWorksheetOrder), which also
+ * gives every heading its sector. An office whose PPAs span two sectors has a
+ * band and a subtotal under each.
  *
  * Subtotals here are computed over the rows actually shown, so a filtered grid
  * adds up to what is on screen rather than silently displaying a total that
@@ -99,11 +103,12 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
       flushSector()
       departmentId = null
       sectorId = row.sector_id
-      sectorLabel = row.sector_heading
-      if (showSectorBands) {
+      sectorLabel = row.sector_heading ?? ''
+      // No sector: a heading in a document that has no PPA yet. No band either.
+      if (showSectorBands && row.sector_id !== null) {
         out.push({
           kind: 'sector', key: `s-${row.sector_id}`,
-          sectorId: row.sector_id, heading: row.sector_heading,
+          sectorId: row.sector_id, heading: sectorLabel,
         })
       }
     }
@@ -114,7 +119,7 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
       departmentLabel = row.department_name
       if (showDepartmentBands) {
         out.push({
-          kind: 'department', key: `d-${row.department_id}`,
+          kind: 'department', key: `d-${row.sector_id}-${row.department_id}`,
           departmentId: row.department_id, displayName: row.department_name,
         })
       }
@@ -124,7 +129,7 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
     // an ancestry — it simply is where it is. It carries no money, so it is
     // pushed and skipped rather than added to a subtotal.
     if (row.row_kind === 'header') {
-      out.push({ kind: 'group', key: `g-${row.id}`, name: row.description, row })
+      out.push({ kind: 'group', key: `g-${row.sector_id}-${row.id}`, name: row.description, row })
       continue
     }
 
@@ -140,7 +145,7 @@ export function buildGrid(rows: PpaRowView[], options: BuildGridOptions = {}): G
 
 /**
  * Free-text filter across the columns an officer actually searches, and
- * optionally by category.
+ * optionally by category and by the PPA's sector.
  *
  * A heading is kept only if a row still stands under it, or if it matches the
  * search itself (and no category is being asked for — a heading has none).
@@ -152,8 +157,10 @@ export function filterRows(
   rows: PpaRowView[],
   query: string,
   category: CategoryFilter = 'all',
+  sectorId: string = ALL_SECTORS,
 ): PpaRowView[] {
   const needle = query.trim().toLowerCase()
+  if (sectorId !== ALL_SECTORS) rows = rows.filter((row) => row.sector_id === sectorId)
   if (!needle && category === 'all') return rows
 
   const textMatches = (row: PpaRowView) =>
@@ -178,7 +185,8 @@ export function filterRows(
     let seenRow = false
     for (let i = index + 1; i < rows.length; i++) {
       const next = rows[i]
-      if (!next || next.department_id !== row.department_id) return false
+      if (!next || next.department_id !== row.department_id
+          || next.sector_id !== row.sector_id) return false
       if (next.row_kind === 'header') {
         if (seenRow) return false
         continue

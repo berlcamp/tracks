@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { moneyTotal } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/routes'
-import { groupByDepartment, obligationRate } from '@/lib/execution/worklist'
+import { groupBySector, obligationRate, type DepartmentGroup } from '@/lib/execution/worklist'
 import type { MonitoringRow } from '@/lib/data/execution'
 
 /**
@@ -31,27 +31,24 @@ export function MonitoringReport({ rows }: { rows: MonitoringRow[] }) {
 
   const isFiltered = query.trim() !== ''
 
-  // The same banding the Budget worklist uses, so the two execution screens
-  // agree on what an office's figures are. The sector band is this report's
-  // own: it keeps the AIP's printed order, and a department belongs to exactly
-  // one sector, so a sector opens where its first office does.
-  const groups = useMemo(() => groupByDepartment(filtered), [filtered])
-
+  // The AIP's printed banding: the sector is the PPA's, so an office with PPAs
+  // in two sectors stands under both, with a subtotal in each. The Budget
+  // worklist bands by office alone, because a clerk works an office at a time.
   const banded = useMemo(() => {
     const out: Array<
       | { kind: 'sector'; key: string; label: string }
-      | { kind: 'department'; key: string; group: (typeof groups)[number] }
+      | { kind: 'department'; key: string; group: DepartmentGroup<MonitoringRow> }
     > = []
-    let sector: string | null = null
-    for (const group of groups) {
-      if (group.sector_id !== sector) {
-        sector = group.sector_id
-        out.push({ kind: 'sector', key: `s-${group.sector_id}`, label: group.sector_heading })
+    for (const sector of groupBySector(filtered)) {
+      out.push({ kind: 'sector', key: `s-${sector.sector_id}`, label: sector.sector_heading })
+      for (const group of sector.departments) {
+        out.push({
+          kind: 'department', key: `d-${sector.sector_id}-${group.department_id}`, group,
+        })
       }
-      out.push({ kind: 'department', key: `d-${group.department_id}`, group })
     }
     return out
-  }, [groups])
+  }, [filtered])
 
   return (
     <div className="flex min-w-0 flex-col gap-3">

@@ -52,8 +52,14 @@ describe('category filter', () => {
 describe('ppaSchema category', () => {
   const base = {
     aipId: AIP, rowKind: 'ppa', description: 'Road', amountPs: '', amountMooe: '',
-    amountFe: '', amountCo: '1000',
+    amountFe: '', amountCo: '1000', sectorId: AIP,
   }
+
+  it('requires a sector on a PPA row', () => {
+    const result = ppaSchema.safeParse({ ...base, category: 'mooe', sectorId: '' })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['sectorId'])
+  })
 
   it('requires a category on a PPA row', () => {
     const result = ppaSchema.safeParse({ ...base, category: '' })
@@ -71,6 +77,7 @@ describe('ppaSchema category', () => {
       amountPs: '', amountMooe: '', amountFe: '', amountCo: '',
     })
     expect(parsed.category).toBeNull()
+    expect(parsed.sectorId).toBeNull()
   })
 })
 

@@ -6,7 +6,7 @@ import { PpaDialog } from './ppa-dialog'
 import { ProfileDialog } from './profile-dialog'
 import { RowHistoryDialog } from './row-history'
 import { canEditPpa, contextForRow, lockOf, type Viewer } from '@/lib/auth/permissions'
-import type { PpaRowView } from '@/types/tracks'
+import type { PpaRowView, Sector } from '@/types/tracks'
 
 /**
  * The whole programme, every sector and department, on one screen.
@@ -35,8 +35,9 @@ import type { PpaRowView } from '@/types/tracks'
  * Adding and deleting rows stay on the submission screen. A row's existence is
  * the office's submission; its figures are what City Planning consolidates.
  */
-export function ConsolidatedGrid({ rows, viewer }: {
+export function ConsolidatedGrid({ rows, sectors, viewer }: {
   rows: PpaRowView[]
+  sectors: Sector[]
   viewer: Viewer
 }) {
   const [editing, setEditing] = useState<PpaRowView | null>(null)
@@ -78,6 +79,7 @@ export function ConsolidatedGrid({ rows, viewer }: {
       {editing ? (
         <PpaDialog
           aipId={editing.aip_id}
+          sectors={sectors}
           row={editing}
           fundLabel={editing.fund_label}
           open={dialogOpen}

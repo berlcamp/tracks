@@ -12,7 +12,7 @@
 import { moneyTotal, schedule } from '@/lib/format'
 import { ROLE_LABELS } from '@/lib/auth/permissions'
 import { CATEGORY_LABELS } from './profile'
-import type { PpaCategory, PpaRevision } from '@/types/tracks'
+import type { PpaCategory, PpaRevision, Sector } from '@/types/tracks'
 
 /**
  * The AIP form's own column names, so the trail reads in the vocabulary of the
@@ -36,6 +36,7 @@ export const FIELD_LABELS: Record<string, string> = {
   ccm_amount: 'Climate Change Mitigation (14)',
   cc_typology_code: 'CC Typology Code (15)',
   category: 'Category',
+  sector_id: 'Sector',
   profile_alignment: 'Profile: Alignment to SDG, LGC and Smart City Roadmap',
   profile_outcomes: 'Profile: Outcomes',
   profile_beneficiaries: 'Profile: Target Beneficiaries',
@@ -65,6 +66,24 @@ const OPAQUE_FIELDS = new Set([
 
 export function fieldLabel(field: string): string {
   return FIELD_LABELS[field] ?? field
+}
+
+/**
+ * The trail with each sector's id replaced by its name. The trigger stores the
+ * column as it is, and which sector a PPA was moved from and to is the thing
+ * the entry is read for. A sector no longer on record keeps its id.
+ */
+export function nameSectors(
+  revisions: PpaRevision[], sectors: Pick<Sector, 'id' | 'name'>[],
+): PpaRevision[] {
+  const names = new Map(sectors.map((s) => [s.id, s.name]))
+  const named = (values: PpaRevision['old_values']) => {
+    const name = names.get(String(values?.sector_id ?? ''))
+    return values && name ? { ...values, sector_id: name } : values
+  }
+  return revisions.map((r) => ({
+    ...r, old_values: named(r.old_values), new_values: named(r.new_values),
+  }))
 }
 
 /** One column's before and after, ready to print. */

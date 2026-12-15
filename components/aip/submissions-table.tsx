@@ -10,7 +10,7 @@ import { moneyTotal } from '@/lib/format'
 import { routes } from '@/lib/routes'
 import { submissionLabel } from '@/lib/aip/submissions'
 import type { DepartmentSubmissions } from '@/lib/aip/submissions'
-import type { AipTotals } from '@/types/tracks'
+import type { AipSectorTotals, AipTotals } from '@/types/tracks'
 import { cn } from '@/lib/utils'
 
 /**
@@ -20,11 +20,16 @@ import { cn } from '@/lib/utils'
  * they are the same document read the same way — what separates them is that
  * they are two tables and never one, not that either is laid out differently.
  */
-export function SubmissionsTable<T extends AipTotals & { open_returns: number; ppa_count: number }>({
-  groups, emptyMessage,
+export function SubmissionsTable<T extends AipTotals & {
+  open_returns: number
+  sectors: AipSectorTotals[]
+}>({
+  groups, emptyMessage, sectorId,
 }: {
   groups: DepartmentSubmissions<T>[]
   emptyMessage: string
+  /** Set when the list is filtered by sector, so Open lands on those PPAs. */
+  sectorId?: string | null
 }) {
   return (
     <div className="rounded-lg border border-border">
@@ -58,6 +63,11 @@ export function SubmissionsTable<T extends AipTotals & { open_returns: number; p
                 </TableCell>
                 <TableCell className={index > 0 ? 'text-muted-foreground' : undefined}>
                   {submissionLabel(aip)}
+                  {aip.sectors.length > 0 ? (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {aip.sectors.map((s) => s.sector_name).join(' · ')}
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{aip.ppa_count}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums">
@@ -85,7 +95,9 @@ export function SubmissionsTable<T extends AipTotals & { open_returns: number; p
                 </TableCell>
                 <TableCell>
                   <Button asChild size="sm" variant="ghost">
-                    <Link prefetch={false} href={routes.aip(aip.aip_id) as never}>
+                    <Link prefetch={false} href={(sectorId
+                      ? routes.aipInSector(aip.aip_id, sectorId)
+                      : routes.aip(aip.aip_id)) as never}>
                       Open <ArrowRight className="size-4" />
                     </Link>
                   </Button>

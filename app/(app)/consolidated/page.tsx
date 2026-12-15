@@ -5,7 +5,7 @@ import { requireRole } from '@/lib/auth/session'
 import { StatutoryStanding } from '@/components/aip/statutory-standing'
 import { getFundTotals } from '@/lib/data/statutory'
 import { moneyTotal } from '@/lib/format'
-import { getConsolidated, getPeriods, listPlanningReviewRows, resolvePeriod } from '@/lib/data/aip'
+import { getConsolidated, getPeriods, listPlanningReviewRows, resolvePeriod, getSectors } from '@/lib/data/aip'
 import {
   PERIOD_STATUS_LABELS, canFinalizePeriod, canOpenPpmp, canSetPeriodStatus,
 } from '@/lib/auth/permissions'
@@ -76,12 +76,13 @@ export default async function ConsolidatedPage({
   // Read only where the panel is shown, because it is the whole programme again.
   const showsFinalize = mayFinalize && kind === 'annual' && !fundId
   const supabase = await createClient()
-  const [consolidated, { data: actions }, { data: submissions }, reviewRows] = await Promise.all([
+  const [consolidated, { data: actions }, { data: submissions }, reviewRows, sectors] = await Promise.all([
     getConsolidated(period.id, { kind, fundId }),
     supabase.from('aip_actions').select('*').eq('period_id', period.id)
       .order('action_date', { ascending: false }),
     supabase.from('v_aip_totals').select('aip_id, status, kind, fund_id').eq('period_id', period.id),
     showsFinalize ? listPlanningReviewRows(period.id) : [],
+    getSectors(),
   ])
   if (!consolidated) return null
   const allSubmissions =
@@ -237,6 +238,7 @@ export default async function ConsolidatedPage({
           the row's history — which is in the same menu, for everybody. */}
       <ConsolidatedGrid
         rows={consolidated.rows}
+        sectors={sectors}
         viewer={{
           role: session.role,
           isSuperAdmin: session.isSuperAdmin,

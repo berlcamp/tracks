@@ -8,9 +8,11 @@ import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { readAllPages } from './pages'
 import { executionPeriodOf } from '@/lib/aip/periods'
+import { inWorksheetOrder } from '@/lib/aip/document-order'
+import { nameSectors } from '@/lib/aip/history'
 import type {
-  Aip, AipPeriod, AipTotals, Department, PeriodTotals, PpaProfile, PpaProfileComponent,
-  PpaRowView, PpaRevision, SectorTotals, StatutoryFund, StatutoryFundTotals,
+  Aip, AipPeriod, AipSectorTotals, AipTotals, Department, PeriodTotals, PpaProfile, PpaProfileComponent,
+  PpaRowView, PpaRevision, Sector, SectorTotals, StatutoryFund, StatutoryFundTotals,
 } from '@/types/tracks'
 
 /**
@@ -24,6 +26,14 @@ export const getPeriods = cache(async (): Promise<AipPeriod[]> => {
   const { data } = await supabase
     .from('aip_periods').select('*').order('year', { ascending: false })
   return (data ?? []) as AipPeriod[]
+})
+
+/** The sectors a PPA may belong to, in the order the form prints them. */
+export const getSectors = cache(async (): Promise<Sector[]> => {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('sectors').select('*').order('sort_order').order('code')
+  return (data ?? []) as Sector[]
 })
 
 export async function getCurrentPeriod(): Promise<AipPeriod | null> {
@@ -53,20 +63,33 @@ export async function resolvePeriod(periodId?: string): Promise<AipPeriod | null
 export interface AipListRow extends AipTotals {
   period_year: number
   open_returns: number
+  /** The document's figures split by the sector of its PPAs, in sector order. */
+  sectors: AipSectorTotals[]
 }
 
 /** The submissions table: one row per department AIP, with its rollup. */
 export async function listAips(periodId: string): Promise<AipListRow[]> {
   const supabase = await createClient()
 
-  const [{ data: totals }, { data: period }, returns] = await Promise.all([
+  const [{ data: totals }, { data: period }, returns, sectorTotals] = await Promise.all([
     supabase.from('v_aip_totals').select('*').eq('period_id', periodId),
     supabase.from('aip_periods').select('year').eq('id', periodId).maybeSingle<{ year: number }>(),
     readAllPages<{ aip_id: string }>((from, to) => supabase
       .from('v_ppa_rows').select('aip_id').eq('period_id', periodId).eq('is_returned', true)
       .order('id').range(from, to)
       .returns<{ aip_id: string }[]>()),
+    readAllPages<AipSectorTotals>((from, to) => supabase
+      .from('v_aip_sector_totals').select('*').eq('period_id', periodId)
+      .order('sector_sort').order('sector_code').order('aip_id').range(from, to)
+      .returns<AipSectorTotals[]>()),
   ])
+
+  const sectorsOf = new Map<string, AipSectorTotals[]>()
+  for (const row of sectorTotals) {
+    const list = sectorsOf.get(row.aip_id)
+    if (list) list.push(row)
+    else sectorsOf.set(row.aip_id, [row])
+  }
 
   const openReturns = new Map<string, number>()
   for (const row of returns) {
@@ -78,9 +101,9 @@ export async function listAips(periodId: string): Promise<AipListRow[]> {
       ...t,
       period_year: period?.year ?? 0,
       open_returns: openReturns.get(t.aip_id) ?? 0,
+      sectors: sectorsOf.get(t.aip_id) ?? [],
     }))
     .sort((a, b) =>
-      a.sector_sort - b.sector_sort ||
       a.department_sort - b.department_sort ||
       (a.supplemental_no ?? 0) - (b.supplemental_no ?? 0))
 }
@@ -145,7 +168,7 @@ export async function getAipDetail(aipId: string): Promise<AipDetail | null> {
     fundLabel: (totals as AipTotals | null)?.fund_label ?? null,
     period,
     department,
-    rows: sortWorksheet(rows),
+    rows: inWorksheetOrder(rows),
     totals: totals ?? null,
     siblings: sortSubmissions(
       ((siblings ?? []) as AipTotals[])
@@ -158,18 +181,6 @@ export function sortSubmissions(rows: AipTotals[]): AipTotals[] {
   return [...rows].sort((a, b) =>
     (a.kind === b.kind ? 0 : a.kind === 'annual' ? -1 : 1) ||
     (a.supplemental_no ?? 0) - (b.supplemental_no ?? 0))
-}
-
-/**
- * Worksheet order: sector, department, then one sort_order line per AIP that
- * headings and rows share. There is no third key — that shared line is what
- * makes "insert below this row" mean the same thing wherever it is clicked.
- */
-export function sortWorksheet(rows: PpaRowView[]): PpaRowView[] {
-  return [...rows].sort((a, b) =>
-    a.sector_sort - b.sector_sort ||
-    a.department_sort - b.department_sort ||
-    a.sort_order - b.sort_order)
 }
 
 export interface ConsolidatedView {
@@ -231,7 +242,7 @@ export async function getConsolidated(
 
   return {
     period,
-    rows: sortWorksheet(rows),
+    rows: inWorksheetOrder(rows),
     departmentTotals: (departmentTotals ?? []) as AipTotals[],
     sectorTotals: (sectorTotals ?? []) as SectorTotals[],
     periodTotals: periodTotals ?? null,
@@ -266,12 +277,15 @@ export async function listPlanningReviewRows(
  */
 export async function getRowHistory(ppaId: string): Promise<PpaRevision[]> {
   const supabase = await createClient()
-  const { data } = await supabase
-    .from('v_ppa_revisions').select('*')
-    .eq('ppa_id', ppaId)
-    .order('changed_at', { ascending: false })
-    .order('id', { ascending: false })
-  return (data ?? []) as PpaRevision[]
+  const [{ data }, sectors] = await Promise.all([
+    supabase
+      .from('v_ppa_revisions').select('*')
+      .eq('ppa_id', ppaId)
+      .order('changed_at', { ascending: false })
+      .order('id', { ascending: false }),
+    getSectors(),
+  ])
+  return nameSectors((data ?? []) as PpaRevision[], sectors)
 }
 
 const PROFILE_ROW_COLUMNS = 'id, aip_id, period_year, department_name, ref_code, description, '
@@ -389,7 +403,7 @@ export async function getAipProfiles(aipId: string): Promise<PpaProfile[]> {
   const rows = await readAllPages<ProfileRowView>((from, to) => supabase
     .from('v_ppa_rows').select(PROFILE_ROW_COLUMNS)
     .eq('aip_id', aipId).eq('row_kind', 'ppa').eq('category', 'development')
-    .order('sort_order').order('id').range(from, to)
+    .order('item_no').order('id').range(from, to)
     .returns<ProfileRowView[]>())
   return assembleProfiles(rows)
 }

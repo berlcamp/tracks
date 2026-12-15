@@ -110,9 +110,9 @@ no role, and zero rows from every table — which is the system working, not a b
 ## Tests
 
 ```bash
-npm test          # 269 unit tests (exporter, template fidelity, grid layout, PPMP)
-npm run test:db   # 685 SQL tests
-npm run test:e2e  # 84 Playwright tests (needs db:start and db:users)
+npm test          # 352 unit tests (exporter, template fidelity, grid layout, PPMP)
+npm run test:db   # 721 SQL tests
+npm run test:e2e  # 88 Playwright tests (needs db:start and db:users)
 ```
 
 Uses your local Postgres.app on a throwaway `tracks_test` database and stubs
@@ -124,12 +124,14 @@ Supabase's `auth`/`storage` schemas, so it is independent of the Docker stack.
 | `04_workflow.sql` | the submission lock: submit → return one item → correct → resubmit → accept → Planning override → reopen |
 | `05_money.sql` | generated totals, department/sector/grand rollups, allotment vs obligation vs disbursement, the group tree, supplementals |
 | `14_ppmp.sql` | the PPMP: lock table, every role, opening, limits at submit and issue, snapshots, enactments, both resets |
+| `18_ppa_sector.sql` | the sector of a PPA: required, refused on a heading, an office in two sectors, numbering, totals |
 | `aip-template.test.ts` | the generated workbook against the real form's geometry |
 | `aip-workbook.test.ts` | band rows, group rows, blanks, subtotals, department scope, supplementals |
 | `aip-assemble.test.ts` | folding view rows into the export shape |
 | `grid-model.test.ts` | the on-screen grid's bands, group rows, subtotals and filter |
 | `e2e/access.spec.ts` | the landing page, the gate on every app route, sign-in, role-filtered nav |
 | `e2e/aip-grid.spec.ts` | worksheet layout, no sideways page scroll, filtering, add-through-modal, export |
+| `e2e/ppa-sector.spec.ts` | the Sector field, and the Submissions filters by sector and department |
 | `e2e/execution.spec.ts` | monitoring columns, recording an obligation, sector settings, consolidated export |
 | `e2e/paper-trail.spec.ts` | the three bodies including the ones still out, recording a resolution |
 | `e2e/department.spec.ts` | what a department sees, what it is refused, and the ledger it can reach |

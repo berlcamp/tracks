@@ -114,7 +114,7 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
                   <TableCell colSpan={6} className="bg-muted/60 py-2 font-semibold">
                     {group.department_name}
                     <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      {group.department_code} · {group.sector_heading} ·{' '}
+                      {group.department_code} ·{' '}
                       <span className="tabular-nums">{group.rows.length}</span>
                       {group.rows.length === 1 ? ' PPA' : ' PPAs'}
                       {group.outstanding > 0 ? (
@@ -140,7 +140,8 @@ export function BudgetWorklist({ rows }: { rows: MonitoringRow[] }) {
                           {row.description}
                         </span>
                         <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                          {row.fund_label ? `${row.fund_label} · ` : ''}programmed{' '}
+                          {row.fund_label ? `${row.fund_label} · ` : ''}
+                          {row.sector_heading} · programmed{' '}
                           <span className="font-mono tabular-nums">
                             {moneyTotal(row.approved_amount)}
                           </span>

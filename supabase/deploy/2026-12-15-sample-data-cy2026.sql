@@ -1,10 +1,14 @@
 -- 2026-12-15-sample-data-cy2026.sql — a worked CY 2026 programme, for showing
--- TRACKS to people. ONE-OFF: paste it into the SQL Editor once, after 0036.
+-- TRACKS to people. ONE-OFF: paste it into the SQL Editor once, after 0037.
 --
 -- What it builds, in the CY 2026 period (created if there is none):
 --   * every active office: an ACCEPTED annual AIP — two headings, salaries,
 --     operations, training, the office's own development project and its
 --     equipment, every development PPA with a complete Project Profile;
+--   * a sector on every PPA. Three offices (Legal, Civil Registrar, PESO) have a
+--     Social project beside their other PPAs, and the 20% CDF and 5% GAD span
+--     two sectors, so the sector filter and the per-sector sheets have something
+--     to show;
 --   * one document per statutory fund, filed by the first office listed
 --     against it, and two supplementals (Engineering and Health);
 --   * both readings on every row, a few returned once and corrected;
@@ -48,6 +52,9 @@ begin
               where per.year = 2026) then
     raise exception 'Refusing: CY 2026 already holds documents. Remove them first.';
   end if;
+  if (select count(*) from tracks.sectors where code in ('PUBLIC', 'ECONOMIC', 'SOCIAL')) <> 3 then
+    raise exception 'Refusing: the sectors PUBLIC, ECONOMIC and SOCIAL must all exist.';
+  end if;
 end;
 $$;
 
@@ -61,6 +68,8 @@ $$;
 
 create temporary table sample_projects (
   code          text primary key,
+  sector        text not null,     -- the office's running costs
+  proj_sector   text not null,     -- the project: what it is for
   title         text not null,
   barangay      text not null,
   output        text not null,
@@ -72,88 +81,88 @@ create temporary table sample_projects (
 ) on commit drop;
 
 insert into sample_projects values
-  ('CMO', 'Construction of the Mayor''s Action Center Satellite Office at Brgy. Taglatawan', 'Taglatawan',
+  ('CMO', 'PUBLIC', 'PUBLIC', 'Construction of the Mayor''s Action Center Satellite Office at Brgy. Taglatawan', 'Taglatawan',
    'One satellite office serving the eastern barangays', 'Residents of the eastern barangays',
    'infrastructure', 1.2, 'Construction of the office building', 'Furniture and fixtures'),
-  ('CVMO', 'Legislative Tracking and Records Management System', 'Poblacion',
+  ('CVMO', 'PUBLIC', 'PUBLIC', 'Legislative Tracking and Records Management System', 'Poblacion',
    'Legislative tracking system in use', 'Sangguniang Panlungsod members and the public',
    'consulting', 0.5, 'System development and deployment', 'Records conversion'),
-  ('SP-SEC', 'Digitization of Ordinances and Resolutions, 1961 to 2025', 'Poblacion',
+  ('SP-SEC', 'PUBLIC', 'PUBLIC', 'Digitization of Ordinances and Resolutions, 1961 to 2025', 'Poblacion',
    'Every ordinance and resolution searchable online', 'Researchers, offices and the public',
    'consulting', 0.4, 'Scanning and indexing services', 'Archival storage'),
-  ('CAdmO', 'Upgrading of the City Hall Frontline Services Lobby', 'Poblacion',
+  ('CAdmO', 'PUBLIC', 'PUBLIC', 'Upgrading of the City Hall Frontline Services Lobby', 'Poblacion',
    'Upgraded frontline lobby with queueing system', 'Clients transacting at City Hall',
    'infrastructure', 0.7, 'Renovation works', 'Queue management system'),
-  ('CHRMO', 'Strategic Performance Management System Roll-out', 'Poblacion',
+  ('CHRMO', 'PUBLIC', 'PUBLIC', 'Strategic Performance Management System Roll-out', 'Poblacion',
    'SPMS adopted by every office', 'Plantilla and contractual personnel',
    'consulting', 0.3, 'Technical assistance and coaching', 'Performance management software'),
-  ('CGSO', 'Rehabilitation of the City Motor Pool', 'Poblacion',
+  ('CGSO', 'PUBLIC', 'PUBLIC', 'Rehabilitation of the City Motor Pool', 'Poblacion',
    'Rehabilitated motor pool and maintenance bays', 'Offices using city vehicles',
    'infrastructure', 0.9, 'Civil and structural works', 'Shop tools and equipment'),
-  ('CPDSO', 'Updating of the Comprehensive Land Use Plan, 2026 to 2034', 'Poblacion',
+  ('CPDSO', 'PUBLIC', 'PUBLIC', 'Updating of the Comprehensive Land Use Plan, 2026 to 2034', 'Poblacion',
    'Updated CLUP submitted to the Sangguniang Panlungsod', 'All residents of the city',
    'consulting', 0.6, 'Technical studies and mapping', 'Public consultations'),
-  ('CBO', 'Budget Monitoring Dashboard for Offices', 'Poblacion',
+  ('CBO', 'PUBLIC', 'PUBLIC', 'Budget Monitoring Dashboard for Offices', 'Poblacion',
    'Budget utilisation visible to every office monthly', 'Department heads and budget officers',
    'consulting', 0.3, 'Dashboard development', 'Training of users'),
-  ('CTO', 'Revenue Collection Satellite Office at Brgy. Maygatasan', 'Maygatasan',
+  ('CTO', 'PUBLIC', 'PUBLIC', 'Revenue Collection Satellite Office at Brgy. Maygatasan', 'Maygatasan',
    'One satellite collection office in operation', 'Taxpayers of the southern barangays',
    'infrastructure', 0.8, 'Construction of the collection office', 'Cashiering equipment'),
-  ('CAO', 'Electronic Accounting System Roll-out', 'Poblacion',
+  ('CAO', 'PUBLIC', 'PUBLIC', 'Electronic Accounting System Roll-out', 'Poblacion',
    'Electronic books of accounts maintained', 'City offices and suppliers',
    'consulting', 0.4, 'System configuration and migration', 'Training of accounting staff'),
-  ('CAssO', 'General Revision of Real Property Assessment', 'Poblacion',
+  ('CAssO', 'PUBLIC', 'PUBLIC', 'General Revision of Real Property Assessment', 'Poblacion',
    'Revised schedule of market values', 'Real property owners',
    'consulting', 0.7, 'Field appraisal', 'Tax mapping'),
-  ('OCBO', 'Online Building Permit Processing System', 'Poblacion',
+  ('OCBO', 'PUBLIC', 'PUBLIC', 'Online Building Permit Processing System', 'Poblacion',
    'Building permits applied for and tracked online', 'Permit applicants',
    'consulting', 0.4, 'System development', 'Scanning of permit records'),
-  ('CLO', 'Legal Aid Desks for the Katarungang Pambarangay', 'Poblacion',
+  ('CLO', 'PUBLIC', 'SOCIAL', 'Legal Aid Desks for the Katarungang Pambarangay', 'Poblacion',
    'Legal aid desks in operation in partner barangays', 'Lupon members and complainants',
    'goods', 0.2, 'Desk set-up and materials', 'Paralegal training'),
-  ('CIO', 'Public Information Kiosks and Community Radio at Brgy. Noli', 'Noli',
+  ('CIO', 'PUBLIC', 'PUBLIC', 'Public Information Kiosks and Community Radio at Brgy. Noli', 'Noli',
    'Community radio and two information kiosks in operation', 'Residents of the northern barangays',
    'goods', 0.5, 'Broadcast equipment', 'Information kiosks'),
-  ('CCRO', 'Mobile Civil Registration Outreach at Brgy. Calaitan', 'Calaitan',
+  ('CCRO', 'PUBLIC', 'SOCIAL', 'Mobile Civil Registration Outreach at Brgy. Calaitan', 'Calaitan',
    'Late registrations processed on site', 'Unregistered residents',
    'goods', 0.3, 'Mobile registration kits', 'Outreach operations'),
-  ('CAgrO', 'Rice Production Enhancement Program at Brgy. Salvacion', 'Salvacion',
+  ('CAgrO', 'ECONOMIC', 'ECONOMIC', 'Rice Production Enhancement Program at Brgy. Salvacion', 'Salvacion',
    'Higher yield per hectare for enrolled farmers', 'Rice farmers and their households',
    'goods', 1.0, 'Certified seeds and fertilizer', 'Small farm machinery'),
-  ('CVetO', 'Livestock Dispersal and Vaccination at Brgy. Berseba', 'Berseba',
+  ('CVetO', 'ECONOMIC', 'ECONOMIC', 'Livestock Dispersal and Vaccination at Brgy. Berseba', 'Berseba',
    'Animals dispersed and vaccinated', 'Livestock raisers',
    'goods', 0.6, 'Breeder animals', 'Vaccines and biologics'),
-  ('CCDO', 'Cooperative Capability Building Program', 'Poblacion',
+  ('CCDO', 'ECONOMIC', 'ECONOMIC', 'Cooperative Capability Building Program', 'Poblacion',
    'Cooperatives compliant with CDA reporting', 'Members of registered cooperatives',
    'goods', 0.3, 'Trainings and mentoring', 'Starter kits'),
-  ('CTourismO', 'Development of the Eco-Tourism Site at Brgy. Fili', 'Fili',
+  ('CTourismO', 'ECONOMIC', 'ECONOMIC', 'Development of the Eco-Tourism Site at Brgy. Fili', 'Fili',
    'Eco-tourism site open to visitors', 'Visitors and host communities',
    'infrastructure', 1.0, 'Trails, view deck and comfort rooms', 'Signage and interpretation'),
-  ('PESO', 'Special Program for the Employment of Students', 'Poblacion',
+  ('PESO', 'ECONOMIC', 'SOCIAL', 'Special Program for the Employment of Students', 'Poblacion',
    'Students employed during the summer break', 'Out-of-school and enrolled youth',
    'goods', 0.4, 'Salaries of student workers', 'Orientation and materials'),
-  ('CENRO', 'Construction of a Materials Recovery Facility at Brgy. Gamao', 'Gamao',
+  ('CENRO', 'ECONOMIC', 'ECONOMIC', 'Construction of a Materials Recovery Facility at Brgy. Gamao', 'Gamao',
    'One materials recovery facility in operation', 'Households and barangay waste collectors',
    'infrastructure', 1.1, 'Construction of the facility', 'Shredder and baler'),
-  ('CEO', 'Concreting of Farm-to-Market Road at Brgy. Charito', 'Charito',
+  ('CEO', 'ECONOMIC', 'ECONOMIC', 'Concreting of Farm-to-Market Road at Brgy. Charito', 'Charito',
    'Two kilometres of concrete road', 'Farmers and commuters',
    'infrastructure', 3.5, 'Concreting works', 'Drainage and slope protection'),
-  ('CArchO', 'Detailed Design of the New Public Market Complex', 'Poblacion',
+  ('CArchO', 'ECONOMIC', 'ECONOMIC', 'Detailed Design of the New Public Market Complex', 'Poblacion',
    'Detailed architectural and engineering design', 'Market vendors and buyers',
    'consulting', 0.8, 'Architectural design', 'Engineering design'),
-  ('CHO', 'Construction of a Barangay Health Station at Brgy. Marcelina', 'Marcelina',
+  ('CHO', 'SOCIAL', 'SOCIAL', 'Construction of a Barangay Health Station at Brgy. Marcelina', 'Marcelina',
    'One barangay health station in operation', 'Mothers, infants and senior citizens',
    'infrastructure', 1.6, 'Construction of the health station', 'Medical equipment'),
-  ('MAAMI', 'Upgrading of the Infirmary Laboratory', 'Poblacion',
+  ('MAAMI', 'SOCIAL', 'SOCIAL', 'Upgrading of the Infirmary Laboratory', 'Poblacion',
    'Laboratory upgraded to secondary level', 'Patients of the infirmary',
    'goods', 1.2, 'Laboratory equipment', 'Installation and calibration'),
-  ('CSWDO', 'Rehabilitation of the Child Development Center at Brgy. Mabuhay', 'Mabuhay',
+  ('CSWDO', 'SOCIAL', 'SOCIAL', 'Rehabilitation of the Child Development Center at Brgy. Mabuhay', 'Mabuhay',
    'Rehabilitated child development center', 'Children aged three to four and their parents',
    'infrastructure', 0.7, 'Repair works', 'Learning materials and furniture'),
-  ('CCB', 'Construction of a Two-Storey Academic Building', 'Poblacion',
+  ('CCB', 'SOCIAL', 'SOCIAL', 'Construction of a Two-Storey Academic Building', 'Poblacion',
    'Eight classrooms completed', 'Students and faculty of the City College',
    'infrastructure', 3.0, 'Construction of the building', 'Classroom furniture'),
-  ('CDRRMO', 'Flood Early Warning System at Brgy. Saguma', 'Saguma',
+  ('CDRRMO', 'SOCIAL', 'SOCIAL', 'Flood Early Warning System at Brgy. Saguma', 'Saguma',
    'Early warning sirens and river gauges in operation', 'Households in flood-prone puroks',
    'goods', 0.9, 'Sirens and river gauges', 'Installation and community drills');
 
@@ -161,6 +170,7 @@ insert into sample_projects values
 create temporary table sample_fund_rows (
   fund_code   text not null,
   n           int  not null,
+  sector      text not null,
   description text not null,
   category    text not null,
   mooe        numeric not null,
@@ -170,17 +180,17 @@ create temporary table sample_fund_rows (
 ) on commit drop;
 
 insert into sample_fund_rows values
-  ('CDF20',  1, 'Concreting of Barangay Road at Brgy. Verdu',                 'development', 0, 8500000, 'Verdu',       'Eight hundred metres of concrete road'),
-  ('CDF20',  2, 'Construction of Drainage Canal at Brgy. Montivesta',         'development', 0, 4800000, 'Montivesta',  'Six hundred metres of lined canal'),
-  ('CDF20',  3, 'Rehabilitation of Level II Water System at Brgy. Magkiangkang', 'development', 0, 3600000, 'Magkiangkang', 'Potable water to 250 households'),
-  ('CDRRMF', 1, 'Pre-positioning of Relief Goods and Emergency Supplies',     'mooe',        3000000, 0, null,       'Relief packs for 3,000 families on stand-by'),
-  ('CDRRMF', 2, 'Acquisition of Search and Rescue Equipment',                 'development', 0, 2400000, 'Poblacion', 'Rescue boats, ropes and personal protective gear'),
-  ('CDRRMF', 3, 'Community-Based Disaster Preparedness Drills',               'mooe',        900000, 0, null,         'Drills in every barangay'),
-  ('GAD',    1, 'Livelihood Skills Training for Women',                       'mooe',        1500000, 0, null,       'Women trained and given starter kits'),
-  ('GAD',    2, 'Operation of the Violence Against Women and Children Desk',  'mooe',        800000, 0, null,        'Desk staffed and cases referred'),
-  ('GAD',    3, 'Repair of the Women and Children Protection Center',         'development', 0, 1200000, 'Poblacion', 'Repaired protection center'),
-  ('LCPC',   1, 'Children''s Congress and Child Rights Advocacy',             'mooe',        350000, 0, null,        'Children''s congress held'),
-  ('LCPC',   2, 'Supplementary Feeding for Underweight Children',             'mooe',        650000, 0, null,        'Children fed for 120 days');
+  ('CDF20',  1, 'ECONOMIC', 'Concreting of Barangay Road at Brgy. Verdu',                 'development', 0, 8500000, 'Verdu',       'Eight hundred metres of concrete road'),
+  ('CDF20',  2, 'ECONOMIC', 'Construction of Drainage Canal at Brgy. Montivesta',         'development', 0, 4800000, 'Montivesta',  'Six hundred metres of lined canal'),
+  ('CDF20',  3, 'SOCIAL', 'Rehabilitation of Level II Water System at Brgy. Magkiangkang', 'development', 0, 3600000, 'Magkiangkang', 'Potable water to 250 households'),
+  ('CDRRMF', 1, 'SOCIAL', 'Pre-positioning of Relief Goods and Emergency Supplies',     'mooe',        3000000, 0, null,       'Relief packs for 3,000 families on stand-by'),
+  ('CDRRMF', 2, 'SOCIAL', 'Acquisition of Search and Rescue Equipment',                 'development', 0, 2400000, 'Poblacion', 'Rescue boats, ropes and personal protective gear'),
+  ('CDRRMF', 3, 'SOCIAL', 'Community-Based Disaster Preparedness Drills',               'mooe',        900000, 0, null,         'Drills in every barangay'),
+  ('GAD',    1, 'ECONOMIC', 'Livelihood Skills Training for Women',                       'mooe',        1500000, 0, null,       'Women trained and given starter kits'),
+  ('GAD',    2, 'SOCIAL', 'Operation of the Violence Against Women and Children Desk',  'mooe',        800000, 0, null,        'Desk staffed and cases referred'),
+  ('GAD',    3, 'SOCIAL', 'Repair of the Women and Children Protection Center',         'development', 0, 1200000, 'Poblacion', 'Repaired protection center'),
+  ('LCPC',   1, 'SOCIAL', 'Children''s Congress and Child Rights Advocacy',             'mooe',        350000, 0, null,        'Children''s congress held'),
+  ('LCPC',   2, 'SOCIAL', 'Supplementary Feeding for Underweight Children',             'mooe',        650000, 0, null,        'Children fed for 120 days');
 
 -- ---------------------------------------------------------------------------
 -- Helpers, for this session only
@@ -210,7 +220,7 @@ create function pg_temp.add_ppa(
   p_aip uuid, p_dept uuid, p_sort int, p_ref text, p_desc text, p_office text,
   p_start date, p_end date, p_output text, p_funds text,
   p_ps numeric, p_mooe numeric, p_co numeric, p_category text,
-  p_barangay text, p_beneficiaries text, p_by uuid)
+  p_barangay text, p_beneficiaries text, p_by uuid, p_sector text)
 returns uuid language plpgsql as $$
 declare
   v_id  uuid;
@@ -219,13 +229,14 @@ begin
   insert into tracks.ppas (
     aip_id, department_id, row_kind, ref_code, description, implementing_office,
     start_date, end_date, expected_output, funding_source,
-    amount_ps, amount_mooe, amount_fe, amount_co, category, sort_order, created_by,
+    amount_ps, amount_mooe, amount_fe, amount_co, category, sector_id, sort_order, created_by,
     profile_alignment, profile_outcomes, profile_beneficiaries, profile_objectives,
     profile_purok, profile_barangay, profile_justification, profile_readiness)
   values (
     p_aip, p_dept, 'ppa', p_ref, p_desc, p_office,
     p_start, p_end, p_output, p_funds,
-    p_ps, p_mooe, 0, p_co, p_category, p_sort, p_by,
+    p_ps, p_mooe, 0, p_co, p_category,
+    (select s.id from tracks.sectors s where s.code = p_sector), p_sort, p_by,
     case when v_dev then 'SDG 11 (Sustainable Cities and Communities); Local Government Code, Sec. 17 (basic services and facilities); Smart City Roadmap: Smart Governance and Smart Infrastructure.' end,
     case when v_dev then p_output || ', improving access to city services.' end,
     case when v_dev then p_beneficiaries end,
@@ -509,15 +520,14 @@ begin
   -- -------------------------------------------------------------------------
   for d in
     select dep.id, dep.code, dep.display_name,
-           row_number() over (order by s.sort_order, dep.sort_order, dep.code)::int as idx
+           row_number() over (order by dep.sort_order, dep.code)::int as idx
       from tracks.departments dep
-      join tracks.sectors s on s.id = dep.sector_id
      where dep.active
-     order by s.sort_order, dep.sort_order, dep.code
+     order by dep.sort_order, dep.code
   loop
     select * into v_proj from sample_projects where code = d.code;
     if not found then
-      select d.code, 'Improvement of Office Facilities', 'Poblacion',
+      select d.code, 'PUBLIC', 'PUBLIC', 'Improvement of Office Facilities', 'Poblacion',
              'Office facilities improved', 'Clients and personnel of the office',
              'infrastructure', 0.6, 'Repair and improvement works', 'Furniture and fixtures'
         into v_proj;
@@ -536,29 +546,29 @@ begin
         'Salaries, Wages and Other Personnel Benefits', d.display_name,
         make_date(v_year, 1, 1), make_date(v_year, 12, 31),
         'Salaries and benefits of plantilla personnel paid for twelve months', 'General Fund',
-        round(5500000 + (d.idx * 379000) % 9000000, -3), 0, 0, 'ps', null, null, v_enc),
+        round(5500000 + (d.idx * 379000) % 9000000, -3), 0, 0, 'ps', null, null, v_enc, v_proj.sector),
       pg_temp.add_ppa(v_aip, d.id, 3, 'SAMPLE-' || d.code || '-02',
         'Maintenance and Other Operating Expenses', d.display_name,
         make_date(v_year, 1, 1), make_date(v_year, 12, 31),
         'Office operations sustained for twelve months', 'General Fund',
-        0, round(1800000 + (d.idx * 137000) % 3000000, -3), 0, 'mooe', null, null, v_enc),
+        0, round(1800000 + (d.idx * 137000) % 3000000, -3), 0, 'mooe', null, null, v_enc, v_proj.sector),
       pg_temp.add_ppa(v_aip, d.id, 4, 'SAMPLE-' || d.code || '-03',
         'Capacity Development of Personnel', d.display_name,
         make_date(v_year, 2, 1), make_date(v_year, 11, 30),
         'Personnel trained on mandated competencies', 'General Fund',
-        0, round(350000 + (d.idx * 23000) % 400000, -3), 0, 'mooe', null, null, v_enc),
+        0, round(350000 + (d.idx * 23000) % 400000, -3), 0, 'mooe', null, null, v_enc, v_proj.sector),
       pg_temp.add_ppa(v_aip, d.id, 6, 'SAMPLE-' || d.code || '-04',
         v_proj.title, d.display_name,
         make_date(v_year, 3, 1), make_date(v_year, 11, 30),
         v_proj.output, 'General Fund',
         0, 250000, round((4000000 + (d.idx * 1130000) % 9000000) * v_proj.scale, -3),
-        'development', v_proj.barangay, v_proj.beneficiaries, v_enc),
+        'development', v_proj.barangay, v_proj.beneficiaries, v_enc, v_proj.proj_sector),
       pg_temp.add_ppa(v_aip, d.id, 7, 'SAMPLE-' || d.code || '-05',
         'Acquisition of Office and ICT Equipment', d.display_name,
         make_date(v_year, 2, 1), make_date(v_year, 6, 30),
         'Office and ICT equipment procured and in use', 'General Fund',
         0, 0, round(650000 + (d.idx * 57000) % 900000, -3),
-        'development', 'Poblacion', 'Personnel and clients of the office', v_enc)
+        'development', 'Poblacion', 'Personnel and clients of the office', v_enc, v_proj.sector)
     ];
     perform pg_temp.add_components(v_rows[4], v_proj.comp1, v_proj.comp2);
     perform pg_temp.add_components(v_rows[5], 'Desktop computers', 'Printers, UPS and peripherals');
@@ -618,7 +628,7 @@ begin
         'SAMPLE-' || f.code || '-' || lpad(fr.n::text, 2, '0'),
         fr.description, f.display_name,
         make_date(v_year, 2, 1), make_date(v_year, 11, 30), fr.output, f.name,
-        0, fr.mooe, fr.co, fr.category, fr.barangay, 'Residents of the barangays served', v_enc);
+        0, fr.mooe, fr.co, fr.category, fr.barangay, 'Residents of the barangays served', v_enc, fr.sector);
       if fr.category = 'development' then
         perform pg_temp.add_components(v_row, 'Works and materials', 'Supervision and contingency');
       end if;
@@ -642,13 +652,13 @@ begin
   -- Two mid-year supplementals
   -- -------------------------------------------------------------------------
   for d in
-    select dep.id, dep.code, dep.display_name, x.ord, x.title, x.output, x.barangay, x.co
+    select dep.id, dep.code, dep.display_name, x.ord, x.title, x.output, x.barangay, x.co, x.sector
       from (values
         (1, 'CEO', 'Slope Protection along the River Bank at Brgy. Noli',
-             'Three hundred metres of slope protection', 'Noli', 6500000),
+             'Three hundred metres of slope protection', 'Noli', 6500000, 'ECONOMIC'),
         (2, 'CHO', 'Acquisition of a Patient Transport Vehicle',
-             'One patient transport vehicle in service', 'Poblacion', 3200000)
-      ) as x(ord, code, title, output, barangay, co)
+             'One patient transport vehicle in service', 'Poblacion', 3200000, 'SOCIAL')
+      ) as x(ord, code, title, output, barangay, co, sector)
       join tracks.departments dep on dep.code = x.code and dep.active
   loop
     insert into tracks.aips (period_id, department_id, kind, supplemental_no, status, created_by, created_at)
@@ -657,7 +667,7 @@ begin
 
     v_row := pg_temp.add_ppa(v_aip, d.id, 1, 'SAMPLE-' || d.code || '-S1-01', d.title, d.display_name,
       make_date(v_year, 4, 1), make_date(v_year, 11, 30), d.output, 'General Fund',
-      0, 0, d.co, 'development', d.barangay, 'Residents served by the office', v_enc);
+      0, 0, d.co, 'development', d.barangay, 'Residents served by the office', v_enc, d.sector);
     perform pg_temp.add_components(v_row, 'Works and equipment', 'Supervision and contingency');
     perform pg_temp.review(v_row, v_head, v_planner, v_enc,
       make_timestamptz(2026, 3, 2, 10, 0, 0), make_timestamptz(2026, 3, 16, 14, 0, 0));
@@ -720,14 +730,13 @@ begin
 
   for doc in
     select a.id as aip_id, dep.code,
-           row_number() over (order by s.sort_order, dep.sort_order, dep.code)::int as rn,
+           row_number() over (order by dep.sort_order, dep.code)::int as rn,
            pr.ptype, pr.title
       from tracks.aips a
       join tracks.departments dep on dep.id = a.department_id
-      join tracks.sectors s on s.id = dep.sector_id
       left join sample_projects pr on pr.code = dep.code
      where a.period_id = v_period and a.kind = 'annual' and a.fund_id is null
-     order by s.sort_order, dep.sort_order, dep.code
+     order by dep.sort_order, dep.code
   loop
     continue when doc.rn > v_total - 2;
 

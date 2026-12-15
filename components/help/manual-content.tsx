@@ -318,7 +318,19 @@ export function ManualContent() {
           <li><strong>Statutory funds</strong> — the 20% CDF, 5% CDRRMF, 5% GAD and 1% LCPC
             documents your office has filed.</li>
         </Bullets>
-        <P>Each row shows the document&apos;s status, item count and total. Click a document to open it.</P>
+        <P>Each row shows the document&apos;s status, the sectors its PPAs are in, its item count and
+          total. Click a document to open it.</P>
+        <H3>Filtering by sector and department</H3>
+        <Bullets>
+          <li><Ui>Sector</Ui> — keeps the documents with at least one PPA in that sector, whichever
+            office filed them. Items and amounts then count <strong>only that sector&apos;s PPAs</strong>,
+            and the page says so. <Ui>Open</Ui> takes you into the document already filtered to the
+            sector.</li>
+          <li><Ui>Department</Ui> — one office&apos;s documents. City-wide roles only; a department
+            account already sees just its own office.</li>
+          <li>The filters combine, and they are part of the page address, so you can bookmark your
+            own sector&apos;s list. <Ui>Clear filters</Ui> brings everything back.</li>
+        </Bullets>
         <H3>Starting a document</H3>
         <Steps>
           <Step>On the current year, choose <Ui>Start a document</Ui>.</Step>
@@ -360,7 +372,8 @@ export function ManualContent() {
             history. It is never printed.</li>
           <li><strong>Headings</strong> — caption rows in column C (e.g. “Support to Tech4ed”). They
             take no item number and carry no money: numbering reads 37, heading, heading, 38.</li>
-          <li><strong>Subtotals</strong> — per office and sector, as on the printed form.</li>
+          <li><strong>Subtotals</strong> — per office and sector, as on the printed form. The sector is the PPA&apos;s
+            own, so an office with PPAs in two sectors has a band and a subtotal under each.</li>
           <li><strong>Review</strong> and <strong>Encoded by</strong> columns — who has approved a
             row and who wrote it. On screen only.</li>
           <li><strong>Category</strong> — Personal Services, MOOE or Development PPA. On screen
@@ -369,7 +382,8 @@ export function ManualContent() {
         </Bullets>
         <H3>Filtering</H3>
         <P>
-          Use the search box and the category filter above the grid to narrow the rows. When a
+          Use the search box, the sector filter (shown when the rows are in more than one sector)
+          and the category filter above the grid to narrow the rows. When a
           filter is on, subtotals are recalculated over the visible rows only and are marked
           <Ui>(filtered rows only)</Ui>, so a filtered subtotal is never mistaken for the real one.
           A heading stays visible only if a row under it still matches.
@@ -412,6 +426,7 @@ export function ManualContent() {
           caption="PPA form fields"
           head={['Field', 'Required', 'Notes']}
           rows={[
+            ['Sector', 'Yes', 'The sector this PPA belongs to. Choose by what the PPA is for, not by your office: one office may have PPAs in several sectors. It decides which sector sheet the row prints on, and its item number. A heading has no sector; it prints over the rows beneath it.'],
             ['Category', 'Yes', 'Personal Services, MOOE or Development PPA. A Development PPA must also have a Project Profile before it can be approved.'],
             ['AIP Ref. Code', 'No', 'Column (1).'],
             ['Program / Project / Activity', 'Yes', 'Column (2). Also the Project Title on a Project Profile.'],
@@ -509,7 +524,8 @@ export function ManualContent() {
         <P>Submitting starts a fresh reading: the head&apos;s approval is not City Planning&apos;s, so every
           row reads <Ui>Not yet checked</Ui> again for you.</P>
         <Steps>
-          <Step>Open <Ui>Submissions</Ui> and choose a submitted document.</Step>
+          <Step>Open <Ui>Submissions</Ui>. To read one sector across every office, choose it under
+            <Ui> Sector</Ui>. Then open a submitted document.</Step>
           <Step>For each row, choose <Ui>Approve</Ui> or <Ui>Return for revision</Ui> from its row menu.
             Returning needs a reason.</Step>
           <Step>If you returned anything, the document goes to <Ui>Returned for correction</Ui>, and
@@ -607,7 +623,8 @@ export function ManualContent() {
       <ManualSection id="aip-export" title="Exporting and printing">
         <Bullets>
           <li><Ui>Export to Excel</Ui> on a document downloads that office&apos;s AIP on the official
-            form: title block, numbered header (1)–(15), sector and office bands, headings, subtotals.</li>
+            form: title block, numbered header (1)–(15), sector and office bands, headings, subtotals. There is
+            one sheet for each sector the office has PPAs in.</li>
           <li>On the Consolidated AIP, the export gives every sector sheet plus the SUMMARY sheet.</li>
           <li>Every figure is a number, not a formula, so the workbook cannot decay into
             <Kbd>#REF!</Kbd>.</li>
@@ -624,6 +641,7 @@ export function ManualContent() {
         <P>The whole city&apos;s programme on one grid, banded by sector and office, with the
           GRAND TOTAL.</P>
         <Bullets>
+          <li>Use the <strong>sector filter</strong> to read one sector&apos;s PPAs from every office.</li>
           <li>Choose which document to read: the <strong>annual</strong> programme, the year&apos;s
             <strong> supplementals</strong>, or a <strong>statutory fund</strong>.</li>
           <li>City Planning can <Ui>Edit row</Ui> directly here; each row follows its own
@@ -944,7 +962,7 @@ export function ManualContent() {
           head={['Tab', 'What it holds']}
           rows={[
             ['Sectors', 'The sectors of the form, with the band row text and the worksheet tab name. Add sector / Edit sector; deactivate rather than delete.'],
-            ['Departments', 'Each office, its code and the one sector it belongs to. Add department / Edit department.'],
+            ['Departments', 'Each office, its code and its order on the printed form. An office has no sector; each PPA states its own. Add department / Edit department.'],
           ]}
         />
       </ManualSection>

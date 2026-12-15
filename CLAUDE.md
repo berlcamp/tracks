@@ -34,7 +34,8 @@ third-party.
 - Reads go through the RLS-bound user client. Workflow transitions (submit,
   return, resolve, accept, reopen, period status) go through `SECURITY DEFINER`
   RPCs in `tracks`. Never flip `aips.status` from TypeScript.
-- Every total comes from a view (`v_aip_totals`, `v_sector_totals`,
+- Every total comes from a view (`v_aip_totals`, `v_aip_sector_totals`,
+  `v_department_sector_totals`, `v_sector_totals`,
   `v_period_totals`, `v_ppa_financials`). Nothing in TypeScript re-adds a column
   of pesos — the printed workbook and the on-screen grid cannot be allowed to
   disagree.
@@ -49,7 +50,7 @@ third-party.
   prints the corrected one.
 - `ppas.amount_total` is a generated column. `item_no` is **not stored** — it is
   `row_number()` in `v_ppa_rows` over `row_kind = 'ppa'` only, so column (2)
-  renumbers itself and a heading takes no number and consumes none: the sequence
+  renumbers itself, sector by sector in printed order, and a heading takes no number and consumes none: the sequence
   reads 37, heading, heading, 38.
 - **Nothing may point at a heading.** `ppa_returns`, `allotments`, `obligations`,
   `disbursements`, `ppa_progress` and `continues_ppa_id` reference
@@ -321,6 +322,36 @@ returns true for `is_planning()` at every AIP status, up to and including
   one edit that mattered. Like the review and "Encoded by" columns, the trail is
   on screen only and is never printed.
 
+## The sector is the PPA's
+
+`0037`. `ppas.sector_id` is required on a PPA and null on a heading
+(`ppas_sector_by_kind`), and `departments.sector_id` is gone. The encoder chooses
+it on the form, by what the PPA is for. Nothing is prefilled: an office has no
+sector to default to, and a guess would print. It is not derived from `ref_code`
+either, which is free text and doubtful in places.
+
+- **An office prints on every sector sheet its PPAs are in**, with its own band and
+  subtotal on each, and SUMMARY lists it under each. That subtotal is
+  `v_department_sector_totals` for a period and `v_aip_sector_totals` for one
+  document. A department's own export has a sheet per sector.
+- **A heading has no sector, so it goes where its rows go.** `inWorksheetOrder()`
+  (`lib/aip/document-order.ts`) is the one place that orders rows, for the grid and
+  the workbook alike: it prints a heading over each sector that has rows beneath
+  it, so one heading may be on the list twice. A grid key therefore carries the
+  sector, and a count on screen counts PPAs, not rows.
+- **Submissions filters by sector and by department** (`?sector=`, `?department=`).
+  A document is not in a sector, so a sector filter keeps the documents with at
+  least one such PPA and states that sector's count and money for them, which the
+  page says. Department is offered to city-wide roles only. Open carries the sector
+  into the document, whose grid (like the Consolidated AIP's) has a sector filter
+  of its own.
+- **Budget bands by office alone; Monitoring by sector and then office**
+  (`groupBySector`), because that report is read beside the printed AIP.
+- **The backfill kept every office's old sector**, so no printed figure moved on
+  the day. Reclassifying is an ordinary edit, under the ordinary locks, and is in
+  the row's history under the sector's name. It is also the only way a PPA filed
+  under the wrong sector is ever put right, so it needs somebody to do it.
+
 ## PPA category and the Project Profile
 
 Asked for by the City Planning Office: every PPA is **Personal Services, MOOE or
@@ -393,9 +424,10 @@ City Planning may edit at any time until the period is `closed`. Enforced by
 
 ## Decisions taken from the workbook, not guessed
 
-- **A department belongs to exactly one sector.** Verified: no department appears
-  on two sector worksheets. That is what makes the consolidated layout
-  reproducible. If it ever stops being true, `sector_id` moves onto the PPA.
+- **A PPA belongs to a sector; a department does not** (`0037`). The source
+  workbook prints each office on one sheet, and the model used to follow it, but
+  the workbook's own reference codes put 8 of its 28 offices in several sectors.
+  See "The sector is the PPA's".
 - **Column C is a caption row, not a tree.** The source workbook nests headings
   1–3 deep conceptually, but `writeGroupRow` only ever printed a name: no indent,
   no weight change, nothing. The nesting was never visible in the artefact the
@@ -758,9 +790,8 @@ Closed year, else the latest (`executionPeriodOf` in `lib/aip/periods.ts`). In
 2026 the office executes CY 2026 while it encodes CY 2027, and money and plans
 only ever exist against an approved year.
 
-`e2e/ppmp.spec.ts` is parked (`test.describe.fixme`): every fixture in it was
-built by resetting the demo year. It comes back with a local seed that builds an
-approved year with accepted AIPs.
+`e2e/ppmp.spec.ts` runs on the same sample: `e2e/sample.ts` removes and reloads the
+CY 2026 programme straight into the local database, and refuses any other host.
 
 ## The app
 
@@ -884,11 +915,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 338 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 707 SQL tests against a throwaway Postgres.app database
+npm test             # 352 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 721 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 85 Playwright tests against the local stack (25 PPMP ones parked; 2 skip themselves on a fresh stack)
+npm run test:e2e     # 88 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

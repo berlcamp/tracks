@@ -51,6 +51,7 @@ export async function createPpa(input: unknown): Promise<ActionResult<{ id: stri
       p_amount_fe: isHeader ? 0 : parsed.amountFe,
       p_amount_co: isHeader ? 0 : parsed.amountCo,
       p_category: isHeader ? null : parsed.category,
+      p_sector_id: isHeader ? null : parsed.sectorId,
     }).single<{ id: string }>()
 
     if (error) {
@@ -87,6 +88,7 @@ export async function updatePpa(ppaId: string, input: unknown): Promise<ActionRe
         amount_fe: isHeader ? 0 : parsed.amountFe,
         amount_co: isHeader ? 0 : parsed.amountCo,
         category: isHeader ? null : parsed.category,
+        sector_id: isHeader ? null : parsed.sectorId,
       })
       .eq('id', ppaId)
       .select('id')
@@ -164,6 +166,9 @@ async function positionFor(
 function friendly(message: string): string {
   if (message.includes('ppas_amount_positive')) {
     return 'Enter an amount in at least one expense class.'
+  }
+  if (message.includes('ppas_sector_by_kind')) {
+    return 'Choose the sector this PPA belongs to.'
   }
   if (message.includes('ppas_header_is_caption_only')) {
     return 'A column-C heading carries only its text — no dates, office or amounts.'

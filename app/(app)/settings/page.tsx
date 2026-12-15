@@ -77,7 +77,6 @@ export default async function SettingsPage() {
         <TabsContent value="departments" className="mt-5">
           <DepartmentsPanel
             departments={(departments.data ?? []) as Department[]}
-            sectors={(sectors.data ?? []) as Sector[]}
           />
         </TabsContent>
         <TabsContent value="funds" className="mt-5">

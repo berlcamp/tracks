@@ -74,3 +74,12 @@ export async function chooseCategory(
   await page.getByRole('dialog').getByLabel(/^Category/).click()
   await page.getByRole('option', { name: label, exact: true }).click()
 }
+
+/** Picks the PPA dialog's sector. Every PPA belongs to one; an office does not. */
+export async function chooseSector(
+  page: Page,
+  label: 'Public Services' | 'Economic Services' | 'Social Services' = 'Public Services',
+): Promise<void> {
+  await page.getByRole('dialog').getByLabel(/^Sector/).click()
+  await page.getByRole('option', { name: label, exact: true }).click()
+}

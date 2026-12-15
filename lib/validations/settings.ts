@@ -18,7 +18,6 @@ export const sectorSchema = z.object({
 
 export const departmentSchema = z.object({
   id: z.uuid().optional(),
-  sectorId: z.uuid(),
   code: z.string().trim().min(1).max(30),
   name: z.string().trim().min(1).max(200),
   codeNumber: z.union([z.coerce.number().int().min(0).max(9999), z.literal('')])

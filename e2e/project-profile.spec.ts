@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, chooseCategory, openDraftSupplemental, signIn } from './helpers'
+import { DEPARTMENT_EMAIL, chooseCategory, chooseSector, openDraftSupplemental, signIn } from './helpers'
 
 /**
  * A Development PPA and its Project Profile, as the department head meets
@@ -26,6 +26,7 @@ test('a Development PPA cannot be approved until its Project Profile is complete
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(/Program \/ Project \/ Activity Description/).fill(description)
     await dialog.getByLabel(/^Capital Outlay/).fill('500000')
+    await chooseSector(page)
     await chooseCategory(page, 'Development PPA')
     await expect(dialog).toContainText('needs a complete Project Profile')
     await dialog.getByRole('button', { name: 'Add item' }).click()

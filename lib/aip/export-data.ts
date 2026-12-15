@@ -5,9 +5,15 @@
 import { createClient } from '@/lib/supabase/server'
 import { readAllPages } from '@/lib/data/pages'
 import { assembleExportData } from './assemble'
-import { toAmountSet, toDepartmentTotal, toPpaRowSource, toSectorTotal, type VPpaRow } from './query'
+import { inWorksheetOrder } from './document-order'
+import {
+  isPlaced, toAmountSet, toDepartmentTotal, toPpaRowSource, toSectorTotal,
+  type PlacedRow, type VPpaRow,
+} from './query'
 import type { AipExportData } from './types'
 import type { AipPeriod } from '@/types/tracks'
+
+type DepartmentSectorTotal = Parameters<typeof toDepartmentTotal>[0]
 
 interface SectorRow { id: string; summary_label: string }
 interface DepartmentRow { id: string; code_number: number | null }
@@ -58,14 +64,12 @@ export async function buildConsolidatedExportData(
     : null
   if (fundId && !fund) return null
 
-  const deptQuery = supabase.from('v_aip_totals').select('*')
-    .eq('period_id', periodId).eq('kind', kind)
   const sectorQuery = supabase.from('v_sector_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
   const periodQuery = supabase.from('v_period_totals').select('*')
     .eq('period_id', periodId).eq('kind', kind)
 
-  const [rows, { data: departmentTotals }, { data: sectorTotals }, { data: periodTotals }] =
+  const [rows, departmentTotals, { data: sectorTotals }, { data: periodTotals }] =
     await Promise.all([
       // A workbook missing rows under a correct grand total is the worst thing this
       // could print. A builder keeps what it is given, so each page starts a new one.
@@ -76,7 +80,13 @@ export async function buildConsolidatedExportData(
           .order('id').range(from, to)
           .returns<VPpaRow[]>()
       }),
-      fundId ? deptQuery.eq('fund_id', fundId) : deptQuery.is('fund_id', null),
+      readAllPages<DepartmentSectorTotal>((from, to) => {
+        const query = supabase.from('v_department_sector_totals').select('*')
+          .eq('period_id', periodId).eq('kind', kind)
+        return (fundId ? query.eq('fund_id', fundId) : query.is('fund_id', null))
+          .order('sector_id').order('department_id').range(from, to)
+          .returns<DepartmentSectorTotal[]>()
+      }),
       fundId ? sectorQuery.eq('fund_id', fundId) : sectorQuery.is('fund_id', null),
       (fundId ? periodQuery.eq('fund_id', fundId) : periodQuery.is('fund_id', null))
         .maybeSingle(),
@@ -98,7 +108,7 @@ export async function buildConsolidatedExportData(
         summaryLabel: ref.summaryLabels.get(row.sector_id) ?? row.sector_heading,
         codeNumber: ref.codeNumbers.get(row.department_id) ?? null,
       })),
-    departmentTotals: (departmentTotals ?? []).map(toDepartmentTotal),
+    departmentTotals: departmentTotals.map(toDepartmentTotal),
     sectorTotals: (sectorTotals ?? []).map(toSectorTotal),
     grandTotals: periodTotals
       ? toAmountSet(periodTotals)
@@ -108,7 +118,10 @@ export async function buildConsolidatedExportData(
   return { data, period, fundLabel: fund?.short_label ?? null }
 }
 
-/** One department's own workbook: its sector sheet only, no SUMMARY. */
+/**
+ * One department's own workbook: a sheet for each sector its PPAs belong to, and
+ * no SUMMARY.
+ */
 export async function buildDepartmentExportData(
   aipId: string,
 ): Promise<{ data: AipExportData; filename: string } | null> {
@@ -132,17 +145,21 @@ export async function buildDepartmentExportData(
 
   const ref = await reference(supabase)
 
-  const [rows, { data: departmentTotals }, { data: department }] = await Promise.all([
+  const [rows, { data: document }, sectorTotals, { data: department }] = await Promise.all([
     readAllPages<VPpaRow>((from, to) => supabase
       .from('v_ppa_rows').select('*').eq('aip_id', aipId)
       .order('id').range(from, to)
       .returns<VPpaRow[]>()),
     supabase.from('v_aip_totals').select('*').eq('aip_id', aipId),
+    readAllPages<DepartmentSectorTotal>((from, to) => supabase
+      .from('v_aip_sector_totals').select('*').eq('aip_id', aipId)
+      .order('sector_id').range(from, to)
+      .returns<DepartmentSectorTotal[]>()),
     supabase.from('departments').select('code').eq('id', aip.department_id)
       .maybeSingle<{ code: string }>(),
   ])
 
-  const totals = (departmentTotals ?? [])[0]
+  const totals = (document ?? [])[0]
   const amountSet = totals ? toAmountSet(totals) : { ps: 0, mooe: 0, fe: 0, co: 0, total: 0 }
 
   const data = assembleExportData({
@@ -161,12 +178,10 @@ export async function buildDepartmentExportData(
         summaryLabel: ref.summaryLabels.get(row.sector_id) ?? row.sector_heading,
         codeNumber: ref.codeNumbers.get(row.department_id) ?? null,
       })),
-    departmentTotals: (departmentTotals ?? []).map(toDepartmentTotal),
-    // A department worksheet still closes with its sector band total, and for a
+    // Each sheet still closes with its sector band total, and for a
     // single-department export that total is the department's own.
-    sectorTotals: rows && rows.length > 0
-      ? [{ sectorId: (rows[0] as VPpaRow).sector_id, ...amountSet }]
-      : [],
+    departmentTotals: sectorTotals.map(toDepartmentTotal),
+    sectorTotals: sectorTotals.map(toSectorTotal),
     grandTotals: amountSet,
   })
 
@@ -179,19 +194,17 @@ export async function buildDepartmentExportData(
 }
 
 /**
- * Worksheet order — the same three keys as sortWorksheet() in lib/data/aip.ts,
- * because the screen and the printout are the same document.
+ * Worksheet order, from the one function the screen uses, because the screen and
+ * the printout are the same document. A heading in a document with no PPA at all
+ * has no sector, so it has no sheet to print on.
  *
  * NOT item_no. A heading has none, and Number(null) is 0, which sorted every
  * caption ahead of every row: the workbook opened with all of a department's
  * headings stacked together and the programme underneath. sort_order is the one
  * line both kinds of row share, and it is what the grid orders by.
  */
-function sortForExport(rows: VPpaRow[]): VPpaRow[] {
-  return [...rows].sort((a, b) =>
-    Number(a.sector_sort) - Number(b.sector_sort) ||
-    Number(a.department_sort) - Number(b.department_sort) ||
-    Number(a.sort_order) - Number(b.sort_order))
+function sortForExport(rows: VPpaRow[]): PlacedRow[] {
+  return inWorksheetOrder(rows).filter(isPlaced)
 }
 
 /** A label safe in a filename: "20% CDF" becomes "20-CDF". */

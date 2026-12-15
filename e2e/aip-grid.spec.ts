@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEPARTMENT_EMAIL, chooseCategory, openDraftSupplemental, openFirstAip, signIn } from './helpers'
+import { DEPARTMENT_EMAIL, chooseCategory, chooseSector, openDraftSupplemental, openFirstAip, signIn } from './helpers'
 
 test.describe('the AIP grid', () => {
   test.beforeEach(async ({ page }) => {
@@ -14,7 +14,8 @@ test.describe('the AIP grid', () => {
     await expect(
       page.getByRole('cell', { name: 'General and Administrative Operation', exact: true })
         .first()).toBeVisible()
-    await expect(page.getByRole('cell', { name: /\(CMO\) TOTAL$/ })).toBeVisible()
+    // The seeded office has PPAs in two sectors, so it closes with a subtotal in each.
+    await expect(page.getByRole('cell', { name: /\(CMO\) TOTAL$/ })).toHaveCount(2)
     await expect(page.getByRole('cell', { name: 'GENERAL PUBLIC SECTOR - TOTAL' })).toBeVisible()
   })
 
@@ -52,6 +53,7 @@ test.describe('the AIP grid', () => {
     // Column (12) adds up as you type — the figure everyone checks.
     await expect(dialog.getByText('125,000.00')).toBeVisible()
 
+    await chooseSector(page)
     await chooseCategory(page, 'Personal Services')
     await dialog.getByRole('button', { name: 'Add item' }).click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
@@ -74,7 +76,8 @@ test.describe('the AIP grid', () => {
     await dialog.getByRole('button', { name: 'Add heading' }).click()
 
     await expect(dialog).toBeHidden({ timeout: 30_000 })
-    const headingRow = page.getByRole('row').filter({ hasText: caption })
+    // It prints over each sector with rows beneath it, so it may be here twice.
+    const headingRow = page.getByRole('row').filter({ hasText: caption }).first()
     await expect(headingRow).toBeVisible({ timeout: 30_000 })
   })
 
@@ -110,9 +113,9 @@ test.describe('supplemental AIPs', () => {
     async ({ page }) => {
       await page.goto('/aip')
       const table = page.getByRole('table')
-      await expect(table.getByRole('cell', { name: 'Annual', exact: true }).first())
+      await expect(table.getByRole('cell', { name: /^Annual/ }).first())
         .toBeVisible()
-      await expect(table.getByRole('cell', { name: /^Supplemental No\. \d+$/ }).first())
+      await expect(table.getByRole('cell', { name: /^Supplemental No\. \d+/ }).first())
         .toBeVisible()
     })
 

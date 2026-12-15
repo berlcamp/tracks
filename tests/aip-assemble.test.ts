@@ -82,7 +82,7 @@ describe('assembleExportData', () => {
       rows: [row({ id: '1', amountMooe: 1000, amountTotal: 1000 })],
       // A total that disagrees with the rows is carried through verbatim: the
       // views are the single source of truth, and a mismatch must be visible.
-      departmentTotals: [{ departmentId: 'dep-cmo', ...amounts(0, 999999, 0, 0) }],
+      departmentTotals: [{ sectorId: 'sec-public', departmentId: 'dep-cmo', ...amounts(0, 999999, 0, 0) }],
       sectorTotals: [{ sectorId: 'sec-public', ...amounts(0, 888888, 0, 0) }],
       grandTotals: amounts(0, 777777, 0, 0),
     })
@@ -99,6 +99,27 @@ describe('assembleExportData', () => {
       departmentTotals: [], sectorTotals: [], grandTotals: amounts(),
     })
     expect(data.sectors[0]!.departments[0]!.totals).toEqual(amounts())
+  })
+
+  it('prints an office on every sector its PPAs are in, with its own subtotal on each', () => {
+    const social = {
+      sectorId: 'sec-social', sectorCode: 'SOCIAL', sectorHeading: 'SOCIAL DEVELOPMENT SECTOR',
+      sectorSheetName: 'SOCIAL SERVICES Sector', sectorSort: 3,
+    }
+    const data = assembleExportData({
+      ...base,
+      rows: [row({ id: 'road' }), row({ id: 'scholarship', ...social })],
+      departmentTotals: [
+        { sectorId: 'sec-public', departmentId: 'dep-cmo', ...amounts(0, 100, 0, 0) },
+        { sectorId: 'sec-social', departmentId: 'dep-cmo', ...amounts(0, 7, 0, 0) },
+      ],
+      sectorTotals: [], grandTotals: amounts(),
+    })
+    expect(data.sectors.map((s) => s.departments.map((d) =>
+      [d.code, d.rows.map((r) => r.id), d.totals.total]))).toEqual([
+      [['CMO', ['road'], 100]],
+      [['CMO', ['scholarship'], 7]],
+    ])
   })
 
   it('drops the join columns from the exported rows', () => {

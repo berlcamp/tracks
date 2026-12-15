@@ -15,7 +15,7 @@ import {
 import { createPpa, updatePpa } from '@/app/actions/ppa'
 import { moneyTotal } from '@/lib/format'
 import { CATEGORIES, CATEGORY_LABELS } from '@/lib/aip/profile'
-import type { PpaCategory, PpaRowKind, PpaRowView } from '@/types/tracks'
+import type { PpaCategory, PpaRowKind, PpaRowView, Sector } from '@/types/tracks'
 import type { RowPlacement } from './aip-grid'
 
 /**
@@ -37,6 +37,8 @@ export interface PpaDialogProps {
    * text — a row funded "20% CDF / LGU counterpart" still prints correctly.
    */
   fundLabel?: string | null
+  /** Every sector on record. An inactive one is offered only to a row already in it. */
+  sectors: Sector[]
   /** null opens the dialog in "add" mode. */
   row: PpaRowView | null
   /** Add mode: which row the new one goes beside, and on which side. */
@@ -53,6 +55,7 @@ export interface PpaDialogProps {
 
 interface FormState {
   category: PpaCategory | ''
+  sectorId: string
   refCode: string
   description: string
   implementingOffice: string
@@ -69,6 +72,9 @@ interface FormState {
 function empty(fundLabel?: string | null): FormState {
   return {
     category: '',
+    // Never prefilled, not even from the row beside it: an office has no sector of
+    // its own, so a default here would be a guess that prints.
+    sectorId: '',
     refCode: '', description: '', implementingOffice: '',
     startDate: '', endDate: '', expectedOutput: '',
     fundingSource: fundLabel ?? '',
@@ -79,6 +85,7 @@ function empty(fundLabel?: string | null): FormState {
 function fromRow(row: PpaRowView): FormState {
   return {
     category: row.category ?? '',
+    sectorId: row.row_kind === 'ppa' ? row.sector_id ?? '' : '',
     refCode: row.ref_code ?? '',
     description: row.description,
     implementingOffice: row.implementing_office ?? '',
@@ -104,7 +111,7 @@ function numberField(value: number | string): string {
  * synchronously during the commit and cascade an extra render on every open.
  */
 export function PpaDialog({
-  aipId, row, anchor, placement = 'end', open, onOpenChange, fundLabel, onDevelopmentSaved,
+  aipId, sectors, row, anchor, placement = 'end', open, onOpenChange, fundLabel, onDevelopmentSaved,
 }: PpaDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -113,6 +120,7 @@ export function PpaDialog({
           <PpaForm
             key={row?.id ?? `new-${anchor?.id ?? 'end'}-${placement}`}
             aipId={aipId}
+            sectors={sectors}
             row={row}
             anchor={anchor}
             placement={placement}
@@ -127,7 +135,7 @@ export function PpaDialog({
 }
 
 function PpaForm({
-  aipId, row, anchor, placement = 'end', onOpenChange, fundLabel, onDevelopmentSaved,
+  aipId, sectors, row, anchor, placement = 'end', onOpenChange, fundLabel, onDevelopmentSaved,
 }: Omit<PpaDialogProps, 'open'>) {
   const [form, setForm] = useState<FormState>(() => (row ? fromRow(row) : empty(fundLabel)))
   // Editing keeps the row's own kind; adding asks, because the two are
@@ -217,6 +225,31 @@ function PpaForm({
               </Select>
             </Field>
           )}
+
+          {kind === 'ppa' ? (
+            <Field label="Sector" htmlFor="ppa-sector" required>
+              <Select
+                value={form.sectorId}
+                onValueChange={(value) =>
+                  setForm((current) => ({ ...current, sectorId: value }))}
+              >
+                <SelectTrigger id="ppa-sector">
+                  <SelectValue placeholder="The sector this PPA belongs to" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sectors
+                    .filter((sector) => sector.active || sector.id === row?.sector_id)
+                    .map((sector) => (
+                      <SelectItem key={sector.id} value={sector.id}>{sector.name}</SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Choose by what the PPA is for, not by your office. It prints on this
+                sector&apos;s sheet.
+              </p>
+            </Field>
+          ) : null}
 
           {kind === 'ppa' ? (
             <Field label="Category" htmlFor="ppa-category" hint="not printed" required>

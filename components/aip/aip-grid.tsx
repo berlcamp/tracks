@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { buildGrid, filterRows } from '@/lib/aip/grid-model'
+import { ALL_SECTORS, buildGrid, filterRows } from '@/lib/aip/grid-model'
 import { REVIEW_STATUS_LABELS } from '@/lib/auth/permissions'
 import {
   CATEGORIES, CATEGORY_LABELS, CATEGORY_SHORT, profileStanding, type CategoryFilter,
@@ -45,6 +45,8 @@ export type RowPlacement = 'above' | 'below' | 'end'
 
 export interface AipGridProps {
   rows: PpaRowView[]
+  /** Open filtered to one sector. Ignored when no row here is in it. */
+  initialSectorId?: string
   /** Which rows this viewer may open for editing. */
   canEdit: (row: PpaRowView) => boolean
   /** Mirrors tracks.can_modify_aip_structure: may rows be added or removed. */
@@ -95,15 +97,27 @@ const HEAD = [
 const CELL = 'border border-border/70 px-2 py-1.5 align-top'
 
 export function AipGrid({
-  rows, canEdit, canAddRow, canDelete, canReview = false,
+  rows, initialSectorId, canEdit, canAddRow, canDelete, canReview = false,
   showReviewColumn = false, showAuthorColumn = false,
   showDepartmentBands = true, onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
 }: AipGridProps) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('all')
 
-  const isFiltered = query.trim().length > 0 || category !== 'all'
-  const filtered = useMemo(() => filterRows(rows, query, category), [rows, query, category])
+  const [chosenSector, setSector] = useState(initialSectorId ?? ALL_SECTORS)
+
+  // The sectors the rows on screen are in, in printed order: the rows arrive that
+  // way. A chosen one that is no longer here (its last row moved) filters nothing.
+  const sectors = useMemo(() => [...new Map(rows.flatMap((row) =>
+    row.row_kind === 'ppa' && row.sector_id
+      ? [[row.sector_id, row.sector_heading ?? ''] as const] : []))], [rows])
+  const sector = sectors.some(([id]) => id === chosenSector) ? chosenSector : ALL_SECTORS
+
+  const isFiltered = query.trim().length > 0 || category !== 'all' || sector !== ALL_SECTORS
+  const filtered = useMemo(
+    () => filterRows(rows, query, category, sector), [rows, query, category, sector])
+  // PPAs, not headings: a heading over two sectors is in the list once for each.
+  const ppaCount = (list: PpaRowView[]) => list.filter((row) => row.row_kind === 'ppa').length
   const grid = useMemo(
     () => buildGrid(filtered, { showDepartmentBands, filtered: isFiltered }),
     [filtered, showDepartmentBands, isFiltered],
@@ -157,6 +171,19 @@ export function AipGrid({
             className="pl-8"
           />
         </div>
+        {sectors.length > 1 ? (
+          <Select value={sector} onValueChange={setSector}>
+            <SelectTrigger className="w-64" aria-label="Filter by sector">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_SECTORS}>All sectors</SelectItem>
+              {sectors.map(([id, heading]) => (
+                <SelectItem key={id} value={id}>{heading}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         <Select value={category} onValueChange={(value) => setCategory(value as CategoryFilter)}>
           <SelectTrigger className="w-52" aria-label="Filter by category">
             <SelectValue />
@@ -171,7 +198,7 @@ export function AipGrid({
         </Select>
         {isFiltered ? (
           <span className="text-sm text-muted-foreground">
-            {filtered.length} of {rows.length} rows
+            {ppaCount(filtered)} of {ppaCount(rows)} PPAs
           </span>
         ) : null}
       </div>

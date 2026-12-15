@@ -51,7 +51,6 @@ export async function upsertDepartment(input: unknown): Promise<ActionResult> {
     const supabase = await createClient()
 
     const payload = {
-      sector_id: parsed.sectorId,
       code: parsed.code,
       name: parsed.name,
       // The band row prints "City Mayor's Office (CMO)" — derived, so the two

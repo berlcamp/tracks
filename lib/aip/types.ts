@@ -1,5 +1,5 @@
 // Shapes the AIP exporter consumes. These mirror the database views one-for-one
-// (tracks.v_ppa_rows, tracks.v_aip_totals, tracks.v_sector_totals) so no number
+// (tracks.v_ppa_rows, tracks.v_department_sector_totals, tracks.v_sector_totals) so no number
 // is ever recomputed in TypeScript on the way to the workbook.
 
 /** One PPA row — column (1) through (15) of the official form. */
@@ -27,6 +27,7 @@ export interface PpaRow {
   rowKind: 'ppa' | 'header'
 }
 
+/** An office's rows within one sector. The same office may stand in several. */
 export interface DepartmentBlock {
   departmentId: string
   code: string

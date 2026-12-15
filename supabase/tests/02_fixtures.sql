@@ -30,11 +30,11 @@ insert into tracks.sectors (id, code, name, sheet_name, heading, summary_label, 
   ('50000000-0000-0000-0000-000000000002', 'ECONOMIC', 'Economic Services', 'ECONOMIC SERVICES Sector', 'ECONOMIC DEVELOPMENT SECTOR',  'ECONOMIC DEVELOPMENT SECTOR', 2),
   ('50000000-0000-0000-0000-000000000003', 'SOCIAL',   'Social Services',   'SOCIAL SERVICES Sector',   'SOCIAL DEVELOPMENT SECTOR',    'SOCIAL DEVELOPMENT SECTOR',   3);
 
-insert into tracks.departments (id, sector_id, code, name, display_name, code_number, sort_order) values
-  ('d0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', 'CMO',   'City Mayor''s Office',                        'City Mayor''s Office (CMO)',                          1,  1),
-  ('d0000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000001', 'CPDSO', 'City Planning and Development Services Office','City Planning and Development Services Office (CPDSO)', 9,  7),
-  ('d0000000-0000-0000-0000-000000000003', '50000000-0000-0000-0000-000000000003', 'CHO',   'City Health Office',                          'City Health Office (CHO)',                            11, 1),
-  ('d0000000-0000-0000-0000-000000000004', '50000000-0000-0000-0000-000000000002', 'CAgrO', 'City Agriculture Office',                     'City Agriculture Office (CAgrO)',                     20, 1);
+insert into tracks.departments (id, code, name, display_name, code_number, sort_order) values
+  ('d0000000-0000-0000-0000-000000000001', 'CMO',   'City Mayor''s Office',                        'City Mayor''s Office (CMO)',                          1,  1),
+  ('d0000000-0000-0000-0000-000000000002', 'CPDSO', 'City Planning and Development Services Office','City Planning and Development Services Office (CPDSO)', 9,  7),
+  ('d0000000-0000-0000-0000-000000000003', 'CHO',   'City Health Office',                          'City Health Office (CHO)',                            11, 24),
+  ('d0000000-0000-0000-0000-000000000004', 'CAgrO', 'City Agriculture Office',                     'City Agriculture Office (CAgrO)',                     20, 16);
 
 insert into tracks.user_roles (profile_id, role, department_id) values
   ('a0000000-0000-0000-0000-000000000001', 'planning_admin', null),
@@ -52,6 +52,25 @@ values ('60000000-0000-0000-0000-000000000001', 2027,
 insert into tracks.aips (id, period_id, department_id, kind, status) values
   ('70000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', 'annual', 'draft'),
   ('70000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000003', 'annual', 'draft');
+
+-- A FIXTURE SHORTCUT, NOT THE RULE. Most suites predate the PPA's own sector
+-- (0037) and say nothing about it, so an insert that leaves it out is given one
+-- here: Social for Health, Economic for Agriculture, General Public otherwise.
+-- 18_ppa_sector.sql drops this trigger before testing that the database refuses
+-- a PPA without a sector.
+create function tracks_test.fill_sector() returns trigger language plpgsql as $$
+begin
+  if new.row_kind = 'ppa' and new.sector_id is null then
+    new.sector_id := case new.department_id
+      when 'd0000000-0000-0000-0000-000000000003' then '50000000-0000-0000-0000-000000000003'
+      when 'd0000000-0000-0000-0000-000000000004' then '50000000-0000-0000-0000-000000000002'
+      else '50000000-0000-0000-0000-000000000001' end;
+  end if;
+  return new;
+end;
+$$;
+create trigger aa_test_fill_sector before insert on tracks.ppas
+  for each row execute function tracks_test.fill_sector();
 
 -- Column-C headings. What was a three-level tree in the source workbook is a
 -- run of consecutive heading rows here: the worksheet never showed the nesting,

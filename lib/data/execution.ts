@@ -36,6 +36,8 @@ export interface MonitoringRow extends PpaFinancials {
   sector_id: string
   sector_code: string
   sector_heading: string
+  sector_sort: number
+  department_sort: number
   item_no: number
   ref_code: string | null
   implementing_office: string | null
@@ -80,9 +82,13 @@ export async function getMonitoring(
   return sortMonitoring(rows)
 }
 
+/**
+ * Office by office, and within one the document's own numbering, which already
+ * runs sector by sector. The monitoring report bands the sectors over this.
+ */
 export function sortMonitoring(rows: MonitoringRow[]): MonitoringRow[] {
   return [...rows].sort((a, b) =>
-    a.sector_code.localeCompare(b.sector_code) ||
+    a.department_sort - b.department_sort ||
     a.department_code.localeCompare(b.department_code) ||
     // Every document numbers its own rows from 1, so without this key one
     // office's item 1 of the AIP and item 1 of its 20% CDF sort together.
