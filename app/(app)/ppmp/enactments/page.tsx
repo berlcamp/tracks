@@ -1,6 +1,5 @@
-import { Badge } from '@/components/ui/badge'
 import { requireRole } from '@/lib/auth/session'
-import { getPeriods, listAips, resolvePeriod } from '@/lib/data/aip'
+import { getPeriods, listAips, resolveExecutionPeriod } from '@/lib/data/aip'
 import {
   listAdjustments, listEnactablePpas, listEnactmentPlans, listEnactments,
 } from '@/lib/data/ppmp'
@@ -23,7 +22,7 @@ export default async function EnactmentsPage({
   await requireRole(['budget', 'planning_admin'])
   const { period: requestedPeriod, enactment: requestedEnactment } = await searchParams
   const [period, periods] = await Promise.all([
-    resolvePeriod(requestedPeriod), getPeriods(),
+    resolveExecutionPeriod(requestedPeriod), getPeriods(),
   ])
 
   if (!period) {
@@ -68,7 +67,6 @@ export default async function EnactmentsPage({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">Enacted budget</h1>
-            {period.is_demo ? <Badge variant="outline">DEMO</Badge> : null}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             CY {period.year} · the appropriation ordinances, the limits they set and the plans they cover.

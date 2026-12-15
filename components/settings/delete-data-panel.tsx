@@ -16,7 +16,7 @@ const CONFIRM_WORD = 'DELETE'
 
 /**
  * The super administrator's way to empty the programme — every department
- * document in every year, demo included, and everything recorded against them.
+ * document in every year, and everything recorded against them.
  *
  * Settings survive it: sectors, departments, statutory funds, AIP periods and
  * access. So do the audit log and the revision trail, which nobody may delete.
@@ -36,7 +36,7 @@ export function DeleteDataPanel() {
           <div className="max-w-2xl">
             <p className="text-base font-medium">Delete all programme data</p>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Deletes every department document in every year, the demo year included:
+              Deletes every department document in every year:
               every PPA row, review, return, progress report, allotment, obligation,
               disbursement, council leg and statutory base. Every period is set back
               to Open.

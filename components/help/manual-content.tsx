@@ -81,7 +81,6 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'settings-periods', title: 'AIP periods' },
       { id: 'settings-funds', title: 'Statutory funds and procurement modes' },
       { id: 'settings-access', title: 'Access: inviting and managing people' },
-      { id: 'settings-demo', title: 'Demo mode' },
       { id: 'settings-data', title: 'Deleting programme data' },
     ],
   },
@@ -110,7 +109,7 @@ export const ROLE_START: Record<UserRole, { summary: string; sections: string[] 
   },
   planning_admin: {
     summary: 'You run the year: periods, access, finalising, the paper trail and PPMP opening.',
-    sections: ['cons-finalise', 'cons-paper', 'ppmp-open', 'settings-periods', 'settings-access', 'settings-demo'],
+    sections: ['cons-finalise', 'cons-paper', 'ppmp-open', 'settings-periods', 'settings-access'],
   },
   budget: {
     summary: 'You record allotments and obligations, and the enacted budget for the PPMP.',
@@ -239,12 +238,6 @@ export function ManualContent() {
             city-wide role.</li>
           <li>The sun/moon button at the top-right switches between light and dark themes.</li>
         </Bullets>
-        <H3>The demo banner</H3>
-        <P>
-          A banner under the header means <strong>demo mode is on</strong>: a pretend programme
-          year is visible in the year pickers, badged <Ui>DEMO</Ui>. Nothing in the demo year is
-          real money. See <a className="underline" href="#settings-demo">Demo mode</a>.
-        </P>
         <H3>Messages</H3>
         <P>After an action, a short message appears at the corner of the screen: green when it
           worked, red with the reason when it was refused. A refusal always says why — read it
@@ -307,8 +300,7 @@ export function ManualContent() {
         </P>
         <Bullets>
           <li>Only the current year offers <Ui>Start a document</Ui>.</li>
-          <li>The Dashboard and Budget &amp; Obligations open on the demo year while demo mode is
-            on; every other screen opens on the real programme.</li>
+          <li>Every screen opens on the current programme year.</li>
         </Bullets>
       </ManualSection>
 
@@ -678,7 +670,7 @@ export function ManualContent() {
 
       <ManualSection id="dashboard" title="The dashboard">
         <P>The first screen after signing in: where the year stands, at a glance. It opens on the
-          current programme year (or the demo year while demo mode is on), and its figures are the
+          current programme year, and its figures are the
           same ones the Consolidated AIP and the printed workbook show.</P>
         <RefTable
           caption="Dashboard panels"
@@ -768,7 +760,7 @@ export function ManualContent() {
 
       <ManualSection id="ppmp-open" title="Opening PPMP encoding" audience={[ADMIN]}>
         <P>Encoding can be opened only on an <Ui>Accepted</Ui> AIP whose period is <Ui>Approved</Ui> or
-          <Ui> Closed</Ui> (or on the demo year). Open <Ui>PPMP</Ui>, find the document and use its
+          <Ui> Closed</Ui>. Open <Ui>PPMP</Ui>, find the document and use its
           open control.</P>
         <Callout kind="warning" title="Reopening an AIP freezes its plan">
           <p>If the AIP is reopened, its PPMP can be neither edited, submitted nor issued until the
@@ -999,24 +991,11 @@ export function ManualContent() {
         </Bullets>
       </ManualSection>
 
-      <ManualSection id="settings-demo" title="Demo mode" audience={[ADMIN]}>
-        <P>A complete pretend programme year for training and demonstrations, on the real system.
-          It lives in its own year, in the past, so it cannot touch real data.</P>
-        <Bullets>
-          <li>Turning demo mode <strong>on</strong> shows the demo year to everyone, with a banner and
-            <Ui> DEMO</Ui> badges. The Dashboard and Budget &amp; Obligations open on it.</li>
-          <li>Turning it <strong>off</strong> hides the year; it does not delete it.</li>
-          <li><Ui>Reset demo data</Ui> puts the demo year back to its starting state. It never
-            touches a real submission, row or peso.</li>
-          <li>Nobody signs in as a demo person — whoever is signed in walks the demo.</li>
-        </Bullets>
-      </ManualSection>
-
       <ManualSection id="settings-data" title="Deleting programme data" audience={['Super administrator']}>
         <Callout kind="warning" title="This cannot be undone">
           <p>
             <Ui>Delete everything</Ui> under <Ui>Settings</Ui> → <Ui>Data</Ui> deletes every
-            department document in every year — demo included — and everything recorded against
+            department document in every year and everything recorded against
             them, and sets every period back to <Ui>Open for submissions</Ui>. You must type
             <Kbd>DELETE</Kbd> to confirm.
           </p>
@@ -1129,10 +1108,6 @@ export function ManualContent() {
           <Faq q="A statutory fund I file is not in “Start a document”.">
             <p>Your office is not listed against it, or you have already filed its annual document.
               Ask the City Planning Administrator.</p>
-          </Faq>
-          <Faq q="There is a banner saying demo mode is on.">
-            <p>A pretend year is visible, badged DEMO. Work on the real year by picking it in the
-              year picker. Nothing in the demo year is real.</p>
           </Faq>
           <Faq q="The barangay figures look incomplete.">
             <p>The AIP form records no location, so the barangay report reads names from each PPA&apos;s

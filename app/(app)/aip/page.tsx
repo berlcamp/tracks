@@ -1,4 +1,3 @@
-import { Badge } from '@/components/ui/badge'
 import { requireSession } from '@/lib/auth/session'
 import { getPeriods, listAips, resolvePeriod } from '@/lib/data/aip'
 import { isDepartmentUser } from '@/lib/auth/permissions'
@@ -66,7 +65,6 @@ export default async function AipListPage({
               CY {period.year}
               {departmentScoped ? ` · ${session.department!.display_name}` : ' · all departments'}
             </span>
-            {period.is_demo ? <Badge variant="outline">DEMO</Badge> : null}
           </p>
         </div>
 

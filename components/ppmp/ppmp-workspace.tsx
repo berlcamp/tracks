@@ -49,7 +49,7 @@ interface ConfirmRequest {
  */
 export function PpmpWorkspace({
   plan, totals, standing, rows, versions, modes, ppaFunding, ctx,
-  departmentName, fiscalYear, isDemo, documentLabel,
+  departmentName, fiscalYear, documentLabel,
 }: {
   plan: Ppmp
   totals: PpmpTotals | null
@@ -63,7 +63,6 @@ export function PpmpWorkspace({
   ctx: PpmpContext
   departmentName: string
   fiscalYear: number
-  isDemo: boolean
   documentLabel: string
 }) {
   const [editing, setEditing] = useState<PpmpRow | null>(null)
@@ -177,7 +176,6 @@ export function PpmpWorkspace({
             <span>PPMP · FY {fiscalYear}</span>
             <span aria-hidden>·</span>
             <span>{documentLabel}</span>
-            {isDemo ? <Badge variant="outline">DEMO</Badge> : null}
           </p>
           <p aria-label="Where this plan stands" className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">No. {plan.version_no}</span>

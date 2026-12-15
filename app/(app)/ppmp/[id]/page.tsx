@@ -11,8 +11,8 @@ export default async function PpmpPage({ params }: { params: Promise<{ id: strin
   const { id } = await params
   const session = await requireSession()
 
-  // RLS returns nothing for a plan the caller may not read, and a demo plan is one
-  // of those while demo mode is off, so a missing detail is "not found" to them.
+  // RLS returns nothing for a plan the caller may not read, so a missing detail
+  // is "not found" to them.
   const detail = await getPpmpDetail(id)
   if (!detail) notFound()
 
@@ -52,7 +52,6 @@ export default async function PpmpPage({ params }: { params: Promise<{ id: strin
       ctx={ctx}
       departmentName={aip.department.display_name}
       fiscalYear={aip.period.year}
-      isDemo={aip.period.is_demo}
       documentLabel={documentLabel}
     />
   )

@@ -2,7 +2,6 @@
 
 import { useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Badge } from '@/components/ui/badge'
 import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { Label } from '@/components/ui/label'
 import {
@@ -45,15 +44,9 @@ export function PeriodPicker({ periods, currentId }: {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {/* A demo year is badged wherever it is offered. It is the one place
-              somebody could pick it up by mistake and start encoding real work
-              into a programme nobody will ever print. */}
           {periods.map((period) => (
             <SelectItem key={period.id} value={period.id}>
               <span>CY {period.year}</span>
-              {period.is_demo ? (
-                <Badge variant="outline" className="ml-1.5">DEMO</Badge>
-              ) : null}
             </SelectItem>
           ))}
         </SelectContent>

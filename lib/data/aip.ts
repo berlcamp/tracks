@@ -7,6 +7,7 @@
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { readAllPages } from './pages'
+import { executionPeriodOf } from '@/lib/aip/periods'
 import type {
   Aip, AipPeriod, AipTotals, Department, PeriodTotals, PpaProfile, PpaProfileComponent,
   PpaRowView, PpaRevision, SectorTotals, StatutoryFund, StatutoryFundTotals,
@@ -27,6 +28,14 @@ export const getPeriods = cache(async (): Promise<AipPeriod[]> => {
 
 export async function getCurrentPeriod(): Promise<AipPeriod | null> {
   return (await getPeriods())[0] ?? null
+}
+
+/**
+ * The year being carried out, for the execution and procurement screens: the
+ * one asked for, or the latest approved or closed year. See executionPeriodOf.
+ */
+export async function resolveExecutionPeriod(periodId?: string): Promise<AipPeriod | null> {
+  return executionPeriodOf(await getPeriods(), periodId)
 }
 
 /**
@@ -263,42 +272,6 @@ export async function getRowHistory(ppaId: string): Promise<PpaRevision[]> {
     .order('changed_at', { ascending: false })
     .order('id', { ascending: false })
   return (data ?? []) as PpaRevision[]
-}
-
-/**
- * The demo programme year, when there is one and it is being shown.
- *
- * Read through the RLS-bound client like everything else, which is what makes
- * this the whole test: `aip_periods_read` hides a demo period while demo mode
- * is off, so a row coming back here means demo mode is ON and this is the year
- * it built. There is no second source of truth to disagree with.
- */
-export async function getVisibleDemoPeriod(): Promise<AipPeriod | null> {
-  return (await getPeriods()).find((p) => p.is_demo) ?? null
-}
-
-/**
- * The year the dashboard and the Budget worklist open on.
- *
- * Normally the latest programme. While demo mode is on it is the demo year
- * instead — the dashboard is the first screen anybody sees, and a demo whose
- * landing page shows one real department and a blank execution curve is not a
- * demonstration of anything.
- *
- * These are the two screens that switch, and for the same reason: neither has
- * a year picker, so the demo programme — the only one carrying allotments,
- * OBRs and disbursements — is otherwise unreachable from the screen that exists
- * to work them. Both badge the year DEMO. `/aip` and `/consolidated` keep
- * opening on the real programme and offer the demo year through the picker,
- * because those are where the office does its encoding and a silent switch
- * there would put somebody's rows into a year nobody will ever print.
- *
- * Nothing here decides what is visible. `getVisibleDemoPeriod()` returns a row
- * only when `aip_periods_read` lets it through, which is only while demo mode
- * is on.
- */
-export async function getLandingPeriod(): Promise<AipPeriod | null> {
-  return (await getVisibleDemoPeriod()) ?? getCurrentPeriod()
 }
 
 const PROFILE_ROW_COLUMNS = 'id, aip_id, period_year, department_name, ref_code, description, '

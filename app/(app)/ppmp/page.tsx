@@ -1,6 +1,5 @@
-import { Badge } from '@/components/ui/badge'
 import { requireSession } from '@/lib/auth/session'
-import { getPeriods, listAips, resolvePeriod } from '@/lib/data/aip'
+import { getPeriods, listAips, resolveExecutionPeriod } from '@/lib/data/aip'
 import { listPpmpTotals } from '@/lib/data/ppmp'
 import { isDepartmentUser } from '@/lib/auth/permissions'
 import { submissionLabel } from '@/lib/aip/submissions'
@@ -15,11 +14,10 @@ export default async function PpmpListPage({
   searchParams: Promise<{ period?: string }>
 }) {
   const { period: requestedPeriod } = await searchParams
-  // Opens on the current programme and reaches the demo year through the
-  // picker, as /aip does: a plan encoded into a year nobody will print is a
-  // mistake the landing page must not make for anyone.
+  // Opens on the year being carried out, since a plan exists only in an
+  // approved year, and reaches the others through the picker.
   const [session, period, periods] = await Promise.all([
-    requireSession(), resolvePeriod(requestedPeriod), getPeriods(),
+    requireSession(), resolveExecutionPeriod(requestedPeriod), getPeriods(),
   ])
 
   if (!period) {
@@ -65,7 +63,6 @@ export default async function PpmpListPage({
               CY {period.year}
               {departmentScoped ? ` · ${session.department!.display_name}` : ' · all offices'}
             </span>
-            {period.is_demo ? <Badge variant="outline">DEMO</Badge> : null}
           </p>
         </div>
         {periods.length > 1 ? (

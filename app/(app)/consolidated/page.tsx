@@ -104,7 +104,7 @@ export default async function ConsolidatedPage({
   const accepted = allSubmissions.filter((s) =>
     s.status === 'accepted' && s.kind === kind && s.fund_id === fundId)
   const mayOpenPpmp = canOpenPpmp(session.role, session.isSuperAdmin)
-    && (period.is_demo || period.status === 'approved' || period.status === 'closed')
+    && (period.status === 'approved' || period.status === 'closed')
   const openedCount = mayOpenPpmp
     ? await countOpenedPlans(period.id, { kind, fundId }, accepted.map((s) => s.aip_id))
     : 0
@@ -124,7 +124,6 @@ export default async function ConsolidatedPage({
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{period.title}</span>
-            {period.is_demo ? <Badge variant="outline">DEMO</Badge> : null}
             {maySetStatus
               ? null
               : <Badge variant="secondary">{PERIOD_STATUS_LABELS[period.status]}</Badge>}

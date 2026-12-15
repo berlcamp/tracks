@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireSession } from '@/lib/auth/session'
-import { getCurrentPeriod } from '@/lib/data/aip'
+import { resolveExecutionPeriod } from '@/lib/data/aip'
 import { getMonitoring, summarise } from '@/lib/data/execution'
 import { listFiledFunds } from '@/lib/data/statutory'
 import { MonitoringReport } from '@/components/execution/monitoring-report'
@@ -25,7 +25,7 @@ export default async function MonitoringPage({
   searchParams: Promise<{ fund?: string }>
 }) {
   const { fund: requestedFund } = await searchParams
-  const [session, period] = await Promise.all([requireSession(), getCurrentPeriod()])
+  const [session, period] = await Promise.all([requireSession(), resolveExecutionPeriod()])
 
   if (!period) {
     return (

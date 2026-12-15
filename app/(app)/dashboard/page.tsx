@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { requireSession } from '@/lib/auth/session'
-import { getLandingPeriod, listAips } from '@/lib/data/aip'
+import { resolveExecutionPeriod, listAips } from '@/lib/data/aip'
 import { getPresentationDeck, type PresentationDeck } from '@/lib/data/presentation'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -45,9 +45,8 @@ export const metadata = { title: 'Dashboard · TRACKS' }
  * the city's.
  */
 export default async function DashboardPage() {
-  // The demo year while demo mode is on, otherwise the latest programme. Only
-  // this screen (and /budget) switches — see getLandingPeriod().
-  const [session, period] = await Promise.all([requireSession(), getLandingPeriod()])
+  // The year being carried out (lib/aip/periods.ts), not the one being encoded.
+  const [session, period] = await Promise.all([requireSession(), resolveExecutionPeriod()])
 
   if (!period) {
     return (
@@ -79,15 +78,12 @@ export default async function DashboardPage() {
         }>),
   ])
 
-  // Carrying the period keeps a demonstration inside the demo: these screens
-  // open on the real programme by default, so a bare link from a demo dashboard
-  // would land on the real year with one office in it.
   const links = {
-    aips: period.is_demo ? routes.aipsFor(period.id) : routes.aips,
-    consolidated: period.is_demo ? routes.consolidatedFor(period.id) : routes.consolidated,
-    ppmps: period.is_demo ? routes.ppmpsFor(period.id) : routes.ppmps,
-    ppmpConsolidated: period.is_demo ? routes.ppmpConsolidatedFor(period.id) : routes.ppmpConsolidated,
-    deck: routes.planningReportsFor(period.is_demo ? period.id : undefined),
+    aips: routes.aips,
+    consolidated: routes.consolidated,
+    ppmps: routes.ppmps,
+    ppmpConsolidated: routes.ppmpConsolidated,
+    deck: routes.planningReports,
     budget: routes.budget,
     monitoring: routes.monitoring,
   }
@@ -315,10 +311,6 @@ function Header({ period, session, officeName }: {
         </p>
       </div>
       <div className="flex items-center gap-2">
-        {/* The heading carries "(DEMO)" from the period's own title, but this
-            screen states figures before anything else on it, and a reader
-            should not have to parse a title to know whether the money is real. */}
-        {period.is_demo ? <Badge variant="outline">DEMO</Badge> : null}
         <Badge variant="secondary">{PERIOD_STATUS_LABELS[period.status]}</Badge>
       </div>
     </div>

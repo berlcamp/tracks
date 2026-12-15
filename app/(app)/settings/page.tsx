@@ -6,7 +6,6 @@ import { DepartmentsPanel } from '@/components/settings/departments-panel'
 import { PeriodsPanel } from '@/components/settings/periods-panel'
 import { UsersPanel } from '@/components/settings/users-panel'
 import { StatutoryFundsPanel } from '@/components/settings/statutory-funds-panel'
-import { DemoPanel, type DemoStanding } from '@/components/settings/demo-panel'
 import { DeleteDataPanel } from '@/components/settings/delete-data-panel'
 import { ProcurementModesPanel } from '@/components/settings/procurement-modes-panel'
 import { listFundsWithDepartments } from '@/lib/data/statutory'
@@ -33,16 +32,11 @@ interface InviteRow {
   expires_at: string
 }
 
-interface DemoState {
-  enabled: boolean
-  period: DemoStanding | null
-}
-
 export default async function SettingsPage() {
   const session = await requireRole(['planning_admin'])
   const supabase = await createClient()
 
-  const [sectors, departments, periods, users, invites, funds, demo, modes] = await Promise.all([
+  const [sectors, departments, periods, users, invites, funds, modes] = await Promise.all([
     supabase.from('sectors').select('*').order('sort_order'),
     supabase.from('departments').select('*').order('sort_order'),
     supabase.from('aip_periods').select('*').order('year', { ascending: false }),
@@ -53,15 +47,8 @@ export default async function SettingsPage() {
         + 'profile:profiles!user_roles_profile_id_fkey(id, email, full_name)'),
     supabase.from('invites').select('*').order('created_at', { ascending: false }),
     listFundsWithDepartments(),
-    // Read through an RPC rather than the tables: while demo mode is off the
-    // demo year is hidden from this page by the same RLS that hides it from
-    // every other one, and this panel is where somebody decides to turn it
-    // back on.
-    supabase.rpc('demo_standing'),
     listProcurementModes({ includeInactive: true }),
   ])
-
-  const demoState = (demo.data ?? { enabled: false, period: null }) as DemoState
 
   return (
     <div className="flex flex-col gap-5">
@@ -81,7 +68,6 @@ export default async function SettingsPage() {
           <TabsTrigger value="modes">Procurement modes</TabsTrigger>
           <TabsTrigger value="periods">AIP periods</TabsTrigger>
           <TabsTrigger value="users">Access</TabsTrigger>
-          <TabsTrigger value="demo">Demo</TabsTrigger>
           {session.isSuperAdmin ? <TabsTrigger value="data">Data</TabsTrigger> : null}
         </TabsList>
 
@@ -113,9 +99,6 @@ export default async function SettingsPage() {
             departments={(departments.data ?? []) as Department[]}
             selfProfileId={session.profile.id}
           />
-        </TabsContent>
-        <TabsContent value="demo" className="mt-5">
-          <DemoPanel enabled={demoState.enabled} standing={demoState.period} />
         </TabsContent>
         {session.isSuperAdmin ? (
           <TabsContent value="data" className="mt-5">

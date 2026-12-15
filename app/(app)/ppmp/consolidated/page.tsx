@@ -1,8 +1,7 @@
 import Link from 'next/link'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { requireRole } from '@/lib/auth/session'
-import { getPeriods, listAips, resolvePeriod } from '@/lib/data/aip'
+import { getPeriods, listAips, resolveExecutionPeriod } from '@/lib/data/aip'
 import { getFundTotals } from '@/lib/data/statutory'
 import { listPeriodPpmpTotals, listPpmpTotals } from '@/lib/data/ppmp'
 import { PPMP_STATUS_LABELS } from '@/lib/auth/permissions'
@@ -49,7 +48,7 @@ export default async function ConsolidatedPpmpPage({
   const kind = requestedKind === 'supplemental' ? 'supplemental' as const : 'annual' as const
 
   const [period, periods] = await Promise.all([
-    resolvePeriod(requestedPeriod), getPeriods(),
+    resolveExecutionPeriod(requestedPeriod), getPeriods(),
   ])
   if (!period) {
     return (
@@ -139,7 +138,6 @@ export default async function ConsolidatedPpmpPage({
             <span>
               CY {period.year} · {fund ? fund.fund_name : kind === 'supplemental' ? 'Supplementals' : 'Annual programme'}
             </span>
-            {period.is_demo ? <Badge variant="outline">DEMO</Badge> : null}
           </p>
         </div>
         {periods.length > 1 ? (

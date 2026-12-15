@@ -274,7 +274,7 @@ more than one office. `0020` did this without touching a single policy.
 - **`delete_programme_data('DELETE')` is the super administrator's alone**
   (`global_role = 'super_admin'`, not `planning_admin`), from Settings → Data
   behind a type-DELETE confirmation. It deletes every department document in
-  every period, demo included, and everything hanging off them, and sets every
+  every period, and everything hanging off them, and sets every
   period back to `open`. It keeps sectors, departments, statutory funds,
   periods and access — and never `audit_logs` or `ppa_revisions`, which nobody
   may delete; it writes `DATA_DELETED` to the audit log. Uploaded council
@@ -373,8 +373,7 @@ attach. `0033`.
   prints with an INCOMPLETE note.
 - **Not done yet:** the profile's Barangay is a recorded location, which is
   what the deck's derived barangay slide says it lacks, but
-  `barangay_mentions()` has not been switched to read it. The demo year has no
-  categories either.
+  `barangay_mentions()` has not been switched to read it.
 
 ## The submission lock
 The rule the whole department workflow turns on, and the one most likely to be
@@ -573,8 +572,8 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   a flag on `aips`. Annual, supplemental and statutory documents all get one and
   nothing in the model tells them apart: fiscal year, office, kind and fund are
   read through `aips` and never copied. Only a planning administrator opens
-  encoding, and only on an `accepted` AIP in an `approved` or `closed` period
-  (or the demo year). Both conditions, because `set_period_status` is free in
+  encoding, and only on an `accepted` AIP in an `approved` or `closed` period.
+  Both conditions, because `set_period_status` is free in
   both directions and does not check acceptance.
 - **The status of a plan moves by RPC only**: `submit_ppmp`, `return_ppmp`,
   `recall_ppmp`, `issue_ppmp`, `start_ppmp_update`. `ppmps` has no write policy,
@@ -661,7 +660,7 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   an update begun before a head's approval committed changed the figure being signed.
   `ppmp_items_before_write` now takes FOR SHARE on the plan and asks
   `can_modify_ppmp_structure` and `can_edit_ppmp_item` again, for a write made as
-  `authenticated` only; the demo seed runs as the owner and passes. That is why the
+  `authenticated` only; a seed run as the owner passes. That is why the
   trigger function is `security invoker`: inside a definer, `current_user` is always
   the owner. An UPDATE holds the line and then waits on the plan, while the workflow
   holds the plan and touches a line only through a review's FOR KEY SHARE, which does
@@ -726,96 +725,42 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
     number, because otherwise nothing on the page ties a line to its PPA;
   - **line items instead of one row per lot**, as the office chose, so a lot with
     two items prints as two rows with the same lot label, each with its own budget.
-- **`/ppmp` follows `/aip`** and opens on the current programme, reaching the demo
-  year through the picker with the `DEMO` badge. `/ppmp/consolidated` is read-only,
-  banded by office with figures from `v_ppmp_period_totals`, and is the BAC's queue.
-  `ppmps_read` and the enactments' read policy carry the demo predicate, and both
-  `delete_programme_data` and `rebuild_demo_data` delete the plans first, because
-  the `RESTRICT` keys would refuse them otherwise. `ppmp_item_revisions` survives
-  both. `procurement_modes` is reference data under Settings; the seed list in
+- **`/ppmp` follows `/aip`** and opens on the current programme, reaching other
+  years through the picker. `/ppmp/consolidated` is read-only, banded by office
+  with figures from `v_ppmp_period_totals`, and is the BAC's queue.
+  `delete_programme_data` deletes the plans first, because the `RESTRICT` keys
+  would refuse it otherwise. `ppmp_item_revisions` survives it. `procurement_modes` is reference data under Settings; the seed list in
   `0023` is to be checked against the RA 12009 IRR before release.
 
-## Demo mode
+## Demo mode was removed
 
-A whole worked programme year, on the real application, that can be shown to
-people and handed back to its starting state afterwards. Settings → Demo.
+`0036` withdrew it: the hidden demo year (`aip_periods.is_demo`), its switch
+(`lgu_settings.demo_mode`), the RLS predicate (`period_visible()`), the
+rebuild and seeding functions, the banner, the `DEMO` badges and Settings →
+Demo. Every screen, the dashboard and `/budget` included, opens on the current
+programme (`getCurrentPeriod()`), and the PPMP openers ask for an `approved` or
+`closed` period with no exception. The migration deleted the demo year's data
+and the `.invalid` demo profiles nothing on the record named; `ppa_revisions`
+keeps their 'delete' entries like any other.
 
-- **Demo data lives in its own AIP PERIOD, and that is the entire safety
-  argument.** Everything in `tracks` hangs off `aip_periods` — aips, then ppas,
-  then reviews, returns, revisions, allotments, obligations, disbursements,
-  progress; `aip_actions` off the period directly — so a period is the only
-  boundary a reset can be scoped to and be *structurally* unable to escape.
-  Every statement in `rebuild_demo_data()` filters on `aip_periods.is_demo`,
-  and `11_demo.sql` asserts the negative claim directly: seed it, edit it,
-  reset it, and not one real submission, row or peso moved.
-- **There are NO demo sign-ins.** Whoever is signed in walks the demo. The
-  application still holds nothing but the anon key — no service-role path was
-  added, and none should be. The demo PROFILES carry `auth_user_id = null`:
-  they exist so rows have believable names against them and they can never
-  authenticate, because there is no auth user to authenticate as. Their
-  addresses are on `.invalid`, which RFC 2606 reserves.
-- **Off HIDES the year; it does not delete it.** A toggle that destroys data is
-  one somebody flips by accident, and whoever turns it back on next month wants
-  what they left. Rebuilding is its own button that says what it does.
-- **Hiding is RLS, not a filter in TypeScript**, so the demo year leaves every
-  screen at once — picker, consolidated view, monitoring, Budget's worklist,
-  the deck — with no query edited. `v_ppa_rows`, `v_aip_totals`,
-  `v_sector_totals`, `v_period_totals` and `v_monitoring` are all
-  security_invoker and all start `from tracks.aips`.
-- **BOTH policies on each table carry the predicate, not just the one called
-  `_read`.** `aips_planning_write` and `aip_periods_admin_write` are `FOR ALL`,
-  which includes SELECT, and permissive policies are OR'd — so tightening
-  `aips_read` alone hid the demo from a department head and left it in full
-  view of the City Planning Office, which is the one audience the switch exists
-  for. That bug is what `75a`–`75e` exist to catch.
-- **`ppas_read` is deliberately NOT filtered.** It would put an EXISTS on the
-  hottest read in the application to hide rows already unreachable through
-  every view that renders them. Demo data is not secret; it is noise.
-- **The demo year is in the PAST** (the newest free year at or below 2025).
-  `getCurrentPeriod()` takes the latest year, so a demo dated ahead of the real
-  programme would become the year every screen opened on. It is badged `DEMO`
-  in the year picker and on both document headers.
-- **The DASHBOARD and `/budget` open on the demo year; nothing else does.**
-  `getLandingPeriod()` prefers a visible demo period over
-  `getCurrentPeriod()`: the dashboard is the first screen anybody sees, and a
-  demo whose landing page shows one real office and a blank execution curve
-  demonstrates nothing. `/budget` follows for the same reason — it has no year
-  picker either, and the demo year is the only programme on the system with
-  allotments, OBRs and disbursements already against it, so a worklist pinned
-  to the current year could never show the work it exists to show. It badges
-  the year `DEMO` beside its heading, because real money is recorded from that
-  screen. `/aip` and `/consolidated` keep opening on the real
-  programme and reach the demo through the picker, because those are where the
-  office does its work and a silent switch there would put somebody's encoding
-  into a year nobody will ever print. The dashboard badges the year `DEMO` — it
-  states figures before anything else on it, and a reader should not have to
-  parse a title to know whether the money is real — and its Consolidation links
-  carry `?period=`, or a demonstration walks straight out of the demo on the
-  first click.
-- **Which is exactly why the banner exists.** The cost of dating the demo
-  behind the real programme is that enabling it changes nothing on the screen
-  you are already looking at — it reads as a switch that does not work, and did
-  so the first time it was used. `DemoBanner` sits under the app header
-  whenever a demo period is *visible*, and the switch itself hands you a link
-  to the year. The banner's condition is one RLS-bound read, so it is both the
-  test and the answer: a demo period coming back at all means demo mode is on.
-  It is shown to everybody, not only whoever flipped it, which is the more
-  important half — anyone looking at TRACKS should be able to tell at a glance
-  that a pretend programme is in the picker. A department account is sent to
-  its own submissions, not to a consolidated programme it cannot reach.
-- **The period is `consolidating` with an LDC leg that came back**, not
-  `for_ldc`. A demo has to stay editable — that is the point of the reset
-  button — and paper comes back as well as goes out, so a returned Mayor's leg
-  is both truthful and the more useful thing to show.
-- **`ppa_revisions` is NOT deleted by a reset.** It has no DELETE policy for
-  anybody, and a reset that erased the trail would be the one thing in this
-  schema allowed to rewrite history. Old entries point at PPA ids that no
-  longer exist, so nothing renders them.
-- `demo_standing()` is the one deliberate exception to the hiding: the settings
-  panel has to report what is in the demo year *while it is hidden*, which is
-  exactly when somebody is deciding whether to turn it back on. It is
-  SECURITY DEFINER, planning-administrator only, and returns three counts and a
-  title — no row.
+Demonstrations now use a sample programme in CY 2026, loaded by
+`supabase/deploy/2026-12-15-sample-data-cy2026.sql`. It is ordinary data and
+nothing hides it; it is marked instead: every reference starts `SAMPLE-` and
+the people on it are `(sample)` profiles with no sign-in.
+`2026-12-15-remove-sample-data.sql` takes out exactly that, and leaves real
+documents alone, which Settings → Data would not.
+
+**Which year a screen opens on.** The AIP screens (Submissions, Consolidated
+AIP, the deck) open on the latest year, where encoding happens. The execution
+and procurement screens (dashboard, Budget, Monitoring, PPMP, Consolidated PPMP,
+Enacted budget) open on the year being carried out: the latest Approved or
+Closed year, else the latest (`executionPeriodOf` in `lib/aip/periods.ts`). In
+2026 the office executes CY 2026 while it encodes CY 2027, and money and plans
+only ever exist against an approved year.
+
+`e2e/ppmp.spec.ts` is parked (`test.describe.fixme`): every fixture in it was
+built by resetting the demo year. It comes back with a local seed that builds an
+approved year with accepted AIPs.
 
 ## The app
 
@@ -938,12 +883,12 @@ type scale match.
 ```
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
-npm run db:users     # create the local demo sign-ins (localhost only), incl. a two-office one
-npm test             # 334 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 767 SQL tests against a throwaway Postgres.app database
+npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
+npm test             # 338 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 707 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 90 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 85 Playwright tests against the local stack (25 PPMP ones parked; 2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```
