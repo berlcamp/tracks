@@ -70,7 +70,7 @@ function ReopenForm({
         setError(result.error)
         return
       }
-      toast.success('Reopened. The office owns it again.')
+      toast.success('AIP returned to the office as a draft.')
       onOpenChange(false)
     })
   }
@@ -78,7 +78,7 @@ function ReopenForm({
   return (
     <form onSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>Reopen this submission?</DialogTitle>
+        <DialogTitle>Return this AIP to the office?</DialogTitle>
         <DialogDescription>
           {departmentName} · {AIP_STATUS_LABELS[aip.status]}
         </DialogDescription>
@@ -122,7 +122,7 @@ function ReopenForm({
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? 'Reopening…' : 'Reopen submission'}
+          {pending ? 'Returning…' : 'Return AIP to office'}
         </Button>
       </DialogFooter>
     </form>

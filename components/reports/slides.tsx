@@ -513,8 +513,8 @@ export function PipelineSlide({ deck }: SlideProps) {
           <p>
             Each checkpoint is counted on its own evidence and none is inferred
             from another, so the columns need not fall evenly: a line can be
-            accepted with no department reading on record — reopening an AIP
-            returns it to draft without erasing a reading, and rows encoded
+            accepted with no department reading on record — returning an AIP
+            to its office makes it a draft without erasing a reading, and rows encoded
             before the two-stage review carry none.
           </p>
         </>

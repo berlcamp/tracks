@@ -45,11 +45,11 @@ export function ppaDeleteRefusal(message: string): string | null {
       + 'so this PPA cannot be deleted.'
   }
   if (message.includes('ppmp_items')) {
-    return 'This PPA has procurement lines, and the plan is frozen while the AIP is reopened, '
+    return 'This PPA has procurement lines, and the plan is frozen while the AIP is back with the office, '
       + 'so they cannot be removed from here. Approve this row and have City Planning '
       + 'accept the AIP again. The head then has to recall the plan if it is with the BAC, or '
       + 'start an update if it is issued, withdraw the approval on each line under this PPA '
-      + 'and delete it. City Planning can then reopen the AIP, and this PPA can be deleted.'
+      + 'and delete it. City Planning can then return the AIP to the office, and this PPA can be deleted.'
   }
   return null
 }

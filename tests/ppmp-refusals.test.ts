@@ -11,7 +11,7 @@ describe('deleting a PPA that procurement stands on', () => {
   it('gives the real route out, not "remove them first"', () => {
     const message = ppaDeleteRefusal(LINES_FK)!
     expect(message).not.toContain('Remove them first')
-    for (const step of ['accept the AIP again', 'recall', 'start an update', 'withdraw', 'reopen']) {
+    for (const step of ['accept the AIP again', 'recall', 'start an update', 'withdraw', 'return the AIP to the office']) {
       expect(message).toContain(step)
     }
   })

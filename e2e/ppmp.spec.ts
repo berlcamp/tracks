@@ -907,11 +907,11 @@ test.describe('procurement plans', () => {
 
     await signIn(page)
     await page.goto(aip)
-    await page.getByRole('button', { name: 'Reopen' }).click()
+    await page.getByRole('button', { name: 'Return AIP to office' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(/reason/i).fill('A figure has to be corrected.')
-    await dialog.getByRole('button', { name: 'Reopen submission' }).click()
-    await expect(page.getByText('Reopened. The office owns it again.')).toBeVisible({ timeout: 30_000 })
+    await dialog.getByRole('button', { name: 'Return AIP to office' }).click()
+    await expect(page.getByText('AIP returned to the office as a draft.')).toBeVisible({ timeout: 30_000 })
 
     await signIn(page, OTHER_DEPARTMENT_EMAIL)
     await page.goto(plan)

@@ -21,16 +21,16 @@ test.describe('reopening a submission', () => {
     const draft = await page.locator('h1 + p').getByText('Draft', { exact: true }).count()
     test.skip(draft > 0, 'The first AIP is a draft — there is nothing to reopen')
 
-    const reopen = page.getByRole('button', { name: 'Reopen' })
+    const reopen = page.getByRole('button', { name: 'Return AIP to office' })
     await expect(reopen).toBeVisible()
     await reopen.click()
 
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByText('Reopen this submission?')).toBeVisible()
+    await expect(dialog.getByText('Return this AIP to the office?')).toBeVisible()
 
     // A reason is required by the RPC and kept in the audit log, so the dialog
     // refuses an empty one rather than letting the database do it.
-    await dialog.getByRole('button', { name: 'Reopen submission' }).click()
+    await dialog.getByRole('button', { name: 'Return AIP to office' }).click()
     await expect(dialog.getByText('Say why this submission is going back.')).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -40,6 +40,6 @@ test.describe('reopening a submission', () => {
   test('the department is not offered it on its own AIP', async ({ page }) => {
     await signIn(page, DEPARTMENT_EMAIL)
     await openFirstAip(page)
-    await expect(page.getByRole('button', { name: 'Reopen' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Return AIP to office' })).toHaveCount(0)
   })
 })

@@ -170,7 +170,7 @@ export function AipWorkspace({
 
           {mayReopen ? (
             <Button variant="outline" disabled={pending} onClick={() => setReopenOpen(true)}>
-              <RotateCcw className="size-4" /> Reopen
+              <RotateCcw className="size-4" /> Return AIP to office
             </Button>
           ) : null}
 
@@ -371,7 +371,7 @@ export function AipWorkspace({
         pending={pending}
         title="Submit this AIP to the City Planning Office?"
         description={`${ppaCount} will be sent. Your office cannot edit or add rows after this `
-          + 'unless City Planning returns a row or reopens the AIP.'}
+          + 'unless City Planning returns a row or the whole AIP.'}
         action="Submit"
         onConfirm={() => startTransition(async () => {
           const result = await submitAip(aip.id)
@@ -387,7 +387,7 @@ export function AipWorkspace({
         pending={pending}
         title={`Accept the AIP of ${department.display_name}?`}
         description={`${ppaCount} will be accepted into the consolidated AIP, and the office can no `
-          + 'longer edit them. To undo this, reopen the AIP.'}
+          + 'longer edit them. To undo this, return the AIP to the office.'}
         action="Accept"
         onConfirm={() => startTransition(async () => {
           const result = await acceptAip(aip.id)

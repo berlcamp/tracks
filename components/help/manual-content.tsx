@@ -255,7 +255,7 @@ export function ManualContent() {
           rows={[
             [DEPT, 'One office', 'Encodes PPAs and procurement lines; edits and deletes the rows they wrote.'],
             [HEAD, 'One office', 'Reviews every row submitted to them, may edit any of them, submits the AIP, submits and recalls the PPMP.'],
-            [CPSO, 'City-wide', 'Reads every submitted row, approves or returns it, accepts and reopens submissions, corrects figures on the Consolidated AIP.'],
+            [CPSO, 'City-wide', 'Reads every submitted row, approves or returns it, accepts submissions or returns them to the office, corrects figures on the Consolidated AIP.'],
             [ADMIN, 'City-wide', 'Everything City Planning does, plus Settings, finalising the programme, moving it along the paper trail, opening PPMP encoding and recording ordinances.'],
             [BUDGET, 'City-wide', 'Records allotments and obligations; records the enacted budget and PPA limits.'],
             [ACCT, 'City-wide', 'Records disbursements.'],
@@ -419,8 +419,8 @@ export function ManualContent() {
           <p>While an AIP is a draft, an encoder sees only the rows they wrote (and rows with no
             author on record), and the item numbers and totals they see count only those. The
             department head sees a row once its encoder submits it. Nobody else, City Planning
-            included, sees any row until the head submits the AIP. A document City Planning reopens is a draft
-            again, and private again until it is resubmitted.</p>
+            included, sees any row until the head submits the AIP. A document City Planning returns
+            to the office is a draft again, and private again until it is resubmitted.</p>
         </Callout>
       </ManualSection>
 
@@ -545,7 +545,7 @@ export function ManualContent() {
             waiting.”</em></Step>
         </Steps>
         <Callout kind="warning" title="After submitting, the office can edit nothing">
-          <p>The document is now <Ui>Submitted</Ui>. Only City Planning can return items or reopen it.</p>
+          <p>The document is now <Ui>Submitted</Ui>. Only City Planning can return items, or the whole AIP, to your office.</p>
         </Callout>
       </ManualSection>
 
@@ -564,9 +564,9 @@ export function ManualContent() {
             <em> “Accepting opens once every row has been read.”</em> Accepting freezes the rows and
             brings them into the Consolidated AIP.</Step>
         </Steps>
-        <H3>Reopening a submission</H3>
+        <H3>Returning a whole AIP to the office</H3>
         <P>
-          <Ui>Reopen</Ui> hands the whole document back to the office as a <Ui>Draft</Ui>. It needs a
+          <Ui>Return AIP to office</Ui> hands the whole document back to the office as a <Ui>Draft</Ui>. It needs a
           reason, which goes to the audit log. Nothing already reviewed is erased: the head resubmits
           without re-reading rows they already passed, and you read it afresh afterwards. Use it when
           a returned item is not enough — for instance when rows need adding.
@@ -592,13 +592,13 @@ export function ManualContent() {
             ['With the head, not yet approved', <>Choose <Ui>Take back from the head</Ui> in its row menu, edit it and submit again. <Ui>Take back</Ui> at the top takes back all your undecided rows at once.</>],
             ['Approved by the head, AIP not yet sent to City Planning', <>Ask the head to choose <Ui>Return for revision</Ui> in its row menu and give a reason. Then edit it and submit again.</>],
             ['AIP sent to City Planning', 'Ask City Planning to return that row. Only that row opens for editing. They can also correct it themselves.'],
-            ['AIP accepted', <>City Planning can correct it, or choose <Ui>Reopen</Ui> to send the whole AIP back to draft. The head then returns the row so you can edit it.</>],
+            ['AIP accepted', <>City Planning can correct it, or choose <Ui>Return AIP to office</Ui> to send the whole AIP back to draft. The head then returns the row so you can edit it.</>],
             ['Programme finalised', <>Nobody can edit it, unless the planning administrator first sets the programme status back to <Ui>Open for submissions</Ui> or <Ui>Consolidating</Ui>.</>],
           ]}
         />
         <P>If you forgot a whole PPA and the AIP is still a draft, take nothing back: add the PPA and
           choose <Ui>Submit to Department Head</Ui> again. Once the AIP is with City Planning, they
-          must <Ui>Reopen</Ui> it before anyone in the office can add one.</P>
+          must choose <Ui>Return AIP to office</Ui> before anyone in the office can add one.</P>
       </ManualSection>
 
       <ManualSection id="aip-lock" title="When a document is locked">
@@ -827,8 +827,8 @@ export function ManualContent() {
         <P>Encoding can be opened only on an <Ui>Accepted</Ui> AIP whose period is <Ui>Approved</Ui> or
           <Ui> Closed</Ui>. Open <Ui>PPMP</Ui>, find the document and use its
           open control.</P>
-        <Callout kind="warning" title="Reopening an AIP freezes its plan">
-          <p>If the AIP is reopened, its PPMP can be neither edited, submitted nor issued until the
+        <Callout kind="warning" title="Returning an AIP to the office freezes its plan">
+          <p>If the AIP is returned to the office, its PPMP can be neither edited, submitted nor issued until the
             AIP is accepted again. Issued versions stand. The plan says why it is frozen.</p>
         </Callout>
       </ManualSection>
@@ -1173,9 +1173,10 @@ export function ManualContent() {
             <p>You switched offices in another tab. Switch back to the office named, or reload.</p>
           </Faq>
           <Faq q="I can’t delete a PPA.">
-            <p>A PPA with PPMP lines cannot be deleted, and a deletion can only happen on a reopened
-              AIP, which freezes the plan. The route is: get the row approved and the AIP accepted
-              again, recall the plan or start an update, withdraw and delete its lines, reopen the AIP,
+            <p>A PPA with PPMP lines cannot be deleted, and a deletion can only happen on an
+              AIP returned to the office, which freezes the plan. The route is: get the row approved and the AIP accepted
+              again, recall the plan or start an update, withdraw and delete its lines, have the AIP returned to the
+              office,
               then delete the row. A PPA with an enacted limit on record cannot be deleted at all.</p>
           </Faq>
           <Faq q="The dashboard’s total is different from the Consolidated AIP’s.">
