@@ -13,7 +13,7 @@ async function addRow(page: Page, description: string) {
   await expect(page.getByRole('row').filter({ hasText: description })).toBeVisible({ timeout: 30_000 })
 }
 
-test('the head approves several rows at once, and only those on screen', async ({ page }) => {
+test('the head approves and returns several rows at once, and only those on screen', async ({ page }) => {
   const mark = `Bulk ${Date.now()}`
   await signIn(page, 'cmo.encoder@tracks.local')
   await openDraftSupplemental(page)
@@ -41,7 +41,7 @@ test('the head approves several rows at once, and only those on screen', async (
   await expect(page.getByText('1 PPA selected')).toBeVisible()
   await search.fill(mark)
   await page.getByRole('button', { name: 'Approve selected' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Approve', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByText('2 PPAs approved.')).toBeVisible()
 
   // On the page as it stands, and again once it has been read afresh.
@@ -50,11 +50,28 @@ test('the head approves several rows at once, and only those on screen', async (
     await expect(row('one')).toContainText('Approved')
     await expect(row('two')).toContainText('Approved')
     await expect(row('three')).toContainText('Not yet checked')
-    await expect(row('one').getByRole('checkbox')).toHaveCount(0)
   }
 
   await page.getByLabel('Filter by review status').click()
   await page.getByRole('option', { name: 'Approved' }).click()
   await expect(row('one')).toBeVisible()
   await expect(row('three')).toHaveCount(0)
+
+  // With everything on screen approved, the box at the top still selects it all, to return.
+  await page.getByRole('checkbox', { name: /^Select every row/ }).click()
+  await expect(page.getByText('2 PPAs selected')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Return for revision' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Return for revision' }).click()
+  await expect(dialog.getByText(/^Say what needs correcting/)).toBeVisible()
+  await dialog.getByLabel(/^Reason/).fill('Check the amounts.')
+  await dialog.getByRole('button', { name: 'Return for revision' }).click()
+  await expect(page.getByText('2 PPAs returned for revision.')).toBeVisible()
+  await page.reload()
+  await search.fill(mark)
+  await expect(row('one')).toContainText('For revision')
+  await expect(row('two')).toContainText('For revision')
+  await expect(row('three')).toContainText('Not yet checked')
+  await expect(row('one').getByRole('checkbox')).toHaveCount(0)
 })

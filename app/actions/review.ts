@@ -6,7 +6,7 @@ import { requireSession } from '@/lib/auth/session'
 import { staleOfficeMessage } from '@/lib/auth/stale-office'
 import { routes } from '@/lib/routes'
 import { fail, type ActionResult } from './types'
-import { approveManySchema, reviewSchema } from '@/lib/validations/review'
+import { reviewManySchema, reviewSchema } from '@/lib/validations/review'
 
 /**
  * Reading a row, and signing off the programme.
@@ -41,36 +41,36 @@ export async function reviewPpa(input: unknown): Promise<ActionResult> {
 const REVIEWS_AT_ONCE = 8
 
 /**
- * Approve several rows. Each is its own call to review_ppa, so each is judged and logged
- * exactly as one approved from its row menu, and one refusal does not undo the rest.
+ * One decision on several rows. Each is its own call to review_ppa, so each is judged and logged
+ * exactly as one decided from its row menu, and one refusal does not undo the rest.
  * What comes back says which rows went through and why the first of the others did not.
  */
-export async function approvePpas(
+export async function reviewPpas(
   input: unknown,
-): Promise<ActionResult<{ approved: string[]; refused: number; reason: string | null }>> {
+): Promise<ActionResult<{ reviewed: string[]; refused: number; reason: string | null }>> {
   try {
     await requireSession()
-    const { aipId, ppaIds: asked } = approveManySchema.parse(input)
+    const { aipId, ppaIds: asked, decision, remarks } = reviewManySchema.parse(input)
     const ppaIds = [...new Set(asked)]
     const supabase = await createClient()
 
-    const approved: string[] = []
+    const reviewed: string[] = []
     let reason: string | null = null
     for (let i = 0; i < ppaIds.length; i += REVIEWS_AT_ONCE) {
       await Promise.all(ppaIds.slice(i, i + REVIEWS_AT_ONCE).map(async (id) => {
         const { error } = await supabase.rpc('review_ppa', {
-          p_ppa_id: id, p_decision: 'approved', p_remarks: null,
+          p_ppa_id: id, p_decision: decision, p_remarks: remarks,
         })
         if (error) reason ??= error.message
-        else approved.push(id)
+        else reviewed.push(id)
       }))
     }
-    if (approved.length === 0) {
-      throw new Error((await staleOfficeMessage({ aipId })) ?? reason ?? 'No row was approved.')
+    if (reviewed.length === 0) {
+      throw new Error((await staleOfficeMessage({ aipId })) ?? reason ?? 'No row was reviewed.')
     }
 
     revalidatePath(routes.aip(aipId))
-    return { ok: true, data: { approved, refused: ppaIds.length - approved.length, reason } }
+    return { ok: true, data: { reviewed, refused: ppaIds.length - reviewed.length, reason } }
   } catch (error) {
     return fail(error)
   }

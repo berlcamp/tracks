@@ -3,7 +3,7 @@
 // that keep the screen and the printout from drifting apart.
 
 import { describe, expect, it } from 'vitest'
-import { NO_AUTHOR, buildGrid, canApproveTogether, filterRows, type GridRow } from '@/lib/aip/grid-model'
+import { NO_AUTHOR, buildGrid, canApproveTogether, canReviewTogether, filterRows, type GridRow } from '@/lib/aip/grid-model'
 import type { PpaRowView } from '@/types/tracks'
 
 function row(overrides: Partial<PpaRowView> & { id: string }): PpaRowView {
@@ -156,7 +156,9 @@ describe('filterRows', () => {
     expect(at('pending')).toEqual(['h', 'waiting'])
     expect(at('approved')).toEqual(['h2', 'approved'])
     expect(at('returned')).toEqual(['h2', 'returned'])
-    // Only the one waiting to be read may be ticked, and not with a profile unfinished.
+    // One waiting or approved may be ticked, to be sent back.
+    expect(rows.filter(canReviewTogether).map((r) => r.id)).toEqual(['waiting', 'approved'])
+    // Only the one waiting to be read may be approved, and not with a profile unfinished.
     expect(rows.filter(canApproveTogether).map((r) => r.id)).toEqual(['waiting'])
     expect(canApproveTogether(
       row({ id: 'd', ...sent, category: 'development', profile_gaps: ['Objectives'] }))).toBe(false)

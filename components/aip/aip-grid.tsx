@@ -19,7 +19,8 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
-  ALL_AUTHORS, ALL_SECTORS, NO_AUTHOR, buildGrid, canApproveTogether, filterRows, rowStanding,
+  ALL_AUTHORS, ALL_SECTORS, NO_AUTHOR, buildGrid, canApproveTogether, canReviewTogether,
+  filterRows, rowStanding,
   type RowStanding, type StandingFilter,
 } from '@/lib/aip/grid-model'
 import { REVIEW_STATUS_LABELS } from '@/lib/auth/permissions'
@@ -70,10 +71,11 @@ export interface AipGridProps {
   onDelete?: (row: PpaRowView) => void
   onReview?: (row: PpaRowView, decision: ReviewDecision) => void
   /**
-   * Approve the ticked rows together. Passing it puts a checkbox on every row that is
-   * waiting to be read. Only ticked rows on screen are handed over.
+   * Decide on the ticked rows together. Passing it puts a checkbox on every row that is
+   * waiting to be read or approved. Only ticked rows on screen are handed over, and for
+   * an approval only those waiting.
    */
-  onApproveSelected?: (rows: PpaRowView[]) => void
+  onReviewSelected?: (rows: PpaRowView[], decision: ReviewDecision) => void
   /** Mirrors take_back_ppas: is the row with the head, and not decided on. */
   canTakeBack?: (row: PpaRowView) => boolean
   onTakeBack?: (row: PpaRowView) => void
@@ -117,7 +119,7 @@ export function AipGrid({
   rows, initialSectorId, canEdit, canAddRow, canDelete, canReview = false,
   showReviewColumn = false, showAuthorColumn = false,
   showDepartmentBands = true, onAdd, onEdit, onDelete, onReview, onHistory, onProfile,
-  canTakeBack, onTakeBack, onApproveSelected,
+  canTakeBack, onTakeBack, onReviewSelected,
 }: AipGridProps) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('all')
@@ -159,13 +161,14 @@ export function AipGrid({
     [filtered, showDepartmentBands, isFiltered],
   )
 
-  // A tick counts only while its row is on screen and still waiting: nobody approves a
-  // row a filter has hidden from them.
+  // A tick counts only while its row is on screen: nobody decides on a row a filter has
+  // hidden from them.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   const selectable = useMemo(
-    () => (onApproveSelected ? filtered.filter(canApproveTogether) : []),
-    [onApproveSelected, filtered])
+    () => (onReviewSelected ? filtered.filter(canReviewTogether) : []),
+    [onReviewSelected, filtered])
   const selected = selectable.filter((row) => ticked.has(row.id))
+  const approvable = selected.filter(canApproveTogether)
   const tick = (list: PpaRowView[], on: boolean) => setTicked((current) => {
     const next = new Set(current)
     for (const row of list) {
@@ -193,10 +196,10 @@ export function AipGrid({
   const menuCell = (row: PpaRowView) => {
     if (!interactive) return null
     return (
-      <td className={cn(CELL, 'pin-menu px-1', onApproveSelected ? 'w-16' : 'w-10')}>
+      <td className={cn(CELL, 'pin-menu px-1', onReviewSelected ? 'w-16' : 'w-10')}>
         <div className="flex items-center gap-2">
-          {onApproveSelected ? (
-            canApproveTogether(row) ? (
+          {onReviewSelected ? (
+            canReviewTogether(row) ? (
               <Checkbox
                 className="ml-1"
                 checked={ticked.has(row.id)}
@@ -301,15 +304,15 @@ export function AipGrid({
           <thead className="sticky top-0 z-10 bg-muted">
             <tr>
               {interactive ? (
-                <th className={cn(CELL, 'pin-menu', onApproveSelected ? 'w-16 px-1' : 'w-10')}>
-                  {onApproveSelected ? (
+                <th className={cn(CELL, 'pin-menu', onReviewSelected ? 'w-16 px-1' : 'w-10')}>
+                  {onReviewSelected ? (
                     <Checkbox
                       className="ml-1"
                       disabled={selectable.length === 0}
                       checked={selected.length === 0 ? false
                         : selected.length === selectable.length ? true : 'indeterminate'}
                       onCheckedChange={(on) => tick(selectable, on === true)}
-                      aria-label="Select every row waiting for approval"
+                      aria-label="Select every row on screen"
                     />
                   ) : null}
                   <span className="sr-only">Row actions</span>
@@ -488,15 +491,22 @@ export function AipGrid({
       </div>
 
       {/* Follows the reader down a long grid, so the button is there at the last tick. */}
-      {onApproveSelected && selected.length > 0 ? (
+      {onReviewSelected && selected.length > 0 ? (
         <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 self-center rounded-lg border border-border bg-background px-4 py-3 text-sm shadow-lg">
           <span className="font-medium" aria-live="polite">
             {selected.length} PPA{selected.length === 1 ? '' : 's'} selected
           </span>
           <Button size="sm" variant="ghost" onClick={() => setTicked(new Set())}>Clear</Button>
-          <Button size="sm" onClick={() => onApproveSelected(selected)}>
-            <Check className="size-4" /> Approve selected
+          <Button size="sm" variant="outline" onClick={() => onReviewSelected(selected, 'returned')}>
+            <Undo2 className="size-4" /> Return for revision
           </Button>
+          {approvable.length > 0 ? (
+            <Button size="sm" onClick={() => onReviewSelected(approvable, 'approved')}>
+              <Check className="size-4" />
+              {approvable.length === selected.length
+                ? 'Approve selected' : `Approve the ${approvable.length} waiting`}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

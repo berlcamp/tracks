@@ -18,10 +18,18 @@ export const reviewSchema = z
     path: ['remarks'],
   })
 
-/** Approving several rows at once. A return is never made this way: each needs its own reason. */
-export const approveManySchema = z.object({
-  aipId: z.uuid(),
-  ppaIds: z.array(z.uuid()).min(1, 'Select at least one row.').max(1000),
-})
+/** One decision on several rows. Returning them takes one reason, recorded on each. */
+export const reviewManySchema = z
+  .object({
+    aipId: z.uuid(),
+    ppaIds: z.array(z.uuid()).min(1, 'Select at least one row.').max(1000),
+    decision: z.enum(['approved', 'returned']),
+    remarks: z.string().trim().max(2000).optional()
+      .transform((value) => (value ? value : null)),
+  })
+  .refine((v) => v.decision !== 'returned' || (v.remarks?.length ?? 0) > 0, {
+    message: 'Say what needs correcting before sending these rows back',
+    path: ['remarks'],
+  })
 
 export type ReviewInput = z.infer<typeof reviewSchema>

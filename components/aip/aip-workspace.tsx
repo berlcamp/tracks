@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { AipGrid, type RowPlacement } from './aip-grid'
 import { ReopenDialog } from './reopen-dialog'
 import { ReviewDialog } from './review-dialog'
+import { BulkReviewDialog, type BulkReview, type BulkReviewed } from './bulk-review-dialog'
 import { HeadHandover } from './head-handover'
 import { SubmissionSwitcher } from './submission-switcher'
 import { PpaDialog } from './ppa-dialog'
@@ -20,7 +21,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { acceptAip, resolveReturn, submitAip, takeBackPpas } from '@/app/actions/aip'
 import { deletePpa } from '@/app/actions/ppa'
-import { approvePpas } from '@/app/actions/review'
 import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { moneyTotal } from '@/lib/format'
 import {
@@ -59,21 +59,21 @@ export function AipWorkspace({
   fundLabel?: string | null
 }) {
   const [savedRows, showSaved] = useSavedRows(pageRows, sectors)
-  // Rows just approved together read so at once. This holds for the page they were
-  // approved on; the one that follows carries the decisions itself.
-  const [justApproved, setJustApproved] =
-    useState<{ page: PpaRowView[]; ids: ReadonlySet<string> } | null>(null)
-  const approvedHere = justApproved?.page === pageRows ? justApproved.ids : null
-  useLoadingWhile(approvedHere !== null)
-  const rows = useMemo(() => (approvedHere === null ? savedRows : savedRows.map((row) =>
-    (approvedHere.has(row.id)
+  // Rows just decided on together read so at once. This holds for the page they were
+  // decided on; the one that follows carries the decisions itself.
+  const [justReviewed, setJustReviewed] =
+    useState<(BulkReviewed & { page: PpaRowView[] }) | null>(null)
+  const reviewedHere = justReviewed?.page === pageRows ? justReviewed : null
+  useLoadingWhile(reviewedHere !== null)
+  const rows = useMemo(() => (reviewedHere === null ? savedRows : savedRows.map((row) =>
+    (reviewedHere.ids.has(row.id)
       ? {
-          ...row, dept_status: 'approved' as const, dept_remarks: null,
-          review_status: 'approved' as const, review_remarks: null,
+          ...row, dept_status: reviewedHere.decision, dept_remarks: reviewedHere.remarks,
+          review_status: reviewedHere.decision, review_remarks: reviewedHere.remarks,
         }
-      : row))), [savedRows, approvedHere])
-  const [approving, setApproving] = useState<PpaRowView[]>([])
-  const [approveOpen, setApproveOpen] = useState(false)
+      : row))), [savedRows, reviewedHere])
+  const [bulk, setBulk] = useState<BulkReview | null>(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
   const [editing, setEditing] = useState<PpaRowView | null>(null)
   const [anchor, setAnchor] = useState<PpaRowView | null>(null)
   const [placement, setPlacement] = useState<RowPlacement>('end')
@@ -304,8 +304,9 @@ export function AipWorkspace({
         onReview={(row, next) => {
           setReviewing(row); setDecision(next); setReviewOpen(true)
         }}
-        onApproveSelected={mayReview && stage === 'department'
-          ? (selected) => { setApproving(selected); setApproveOpen(true) } : undefined}
+        onReviewSelected={mayReview && stage === 'department'
+          ? (selected, next) => { setBulk({ rows: selected, decision: next }); setBulkOpen(true) }
+          : undefined}
         canTakeBack={mayTakeBack}
         onTakeBack={(row) => startTransition(async () => {
           const result = await takeBackPpas(aip.id, row.id)
@@ -356,27 +357,12 @@ export function AipWorkspace({
         onOpenChange={setReopenOpen}
       />
 
-      <ConfirmDialog
-        open={approveOpen}
-        onOpenChange={setApproveOpen}
-        pending={pending}
-        title={approving.length === 1
-          ? 'Approve the selected PPA?' : `Approve the ${approving.length} selected PPAs?`}
-        description={`Item no. ${approving.map((row) => row.item_no).join(', ')}. An approved `
-          + 'row cannot be edited until you return it.'}
-        action="Approve"
-        onConfirm={() => startTransition(async () => {
-          const ppaIds = approving.map((row) => row.id)
-          const result = await approvePpas({ aipId: aip.id, ppaIds })
-          if (result.ok) {
-            const { approved, refused, reason } = result.data
-            setJustApproved({ page: pageRows, ids: new Set(approved) })
-            const done = `${approved.length} PPA${approved.length === 1 ? '' : 's'} approved.`
-            if (refused === 0) toast.success(done)
-            else toast.error(`${done} ${refused} could not be: ${reason}`)
-          } else toast.error(result.error)
-          setApproveOpen(false)
-        })}
+      <BulkReviewDialog
+        aipId={aip.id}
+        review={bulk}
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
+        onReviewed={(done) => setJustReviewed({ ...done, page: pageRows })}
       />
 
       <ConfirmDialog

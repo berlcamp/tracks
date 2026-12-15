@@ -80,11 +80,11 @@ Returning requires a reason; approving does not.
 
 - **An approved row is frozen.** The department cannot edit or delete it. To
   change it the approval is withdrawn first, which is a second entry in the log.
-- **The head may approve several rows at once** (checkboxes on the draft grid).
-  `approvePpas` calls `review_ppa` once per row, so every gate and log entry is the
-  ordinary one; a refused row does not undo the others. Only rows waiting to be read can
-  be ticked (`canApproveTogether`), and a ticked row a filter hides is not approved.
-  There is no bulk return, because each needs its own reason.
+- **The head may approve or return several rows at once** (checkboxes on the draft grid).
+  `reviewPpas` calls `review_ppa` once per row, so every gate and log entry is the
+  ordinary one; a refused row does not undo the others. Waiting and approved rows can be
+  ticked (`canReviewTogether`), only waiting ones are approved (`canApproveTogether`), and
+  a ticked row a filter hides is left alone. A bulk return records one reason on each row.
 - **The head cannot submit until every row is approved.** They sign for the
   lines, not the folder.
 - **Submitting opens a fresh reading.** The head's approval is not City
@@ -977,8 +977,8 @@ type scale match.
   page it revalidates has re-rendered, which takes seconds. `updatePpa` returns the row as
   stored, and `useSavedRows` shows it until the page's copy has an `updated_at` as new
   (`lib/aip/saved-rows.ts`, tested). It matters beyond looks: reopening a stale row would
-  save the old figures back. Rows approved together are shown approved the same way, for as
-  long as the page they were approved on is the one on screen. Adding, deleting and a single
+  save the old figures back. Rows decided on together show the decision the same way, for as
+  long as the page they were decided on is the one on screen. Adding, deleting and a single
   review still wait for the page.
 - **Reads that repeat in a request are `cache()`d** (`getSessionContext`,
   `getPeriods`), which is per request and never across two. A page starts its

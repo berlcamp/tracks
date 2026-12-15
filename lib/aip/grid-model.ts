@@ -51,7 +51,16 @@ export function rowStanding(
 }
 
 /**
- * May this row be ticked for approval with others: one waiting to be read, whose profile
+ * May this row be ticked: one waiting to be read, or approved and so able to be sent
+ * back. A returned row is already with its encoder.
+ */
+export function canReviewTogether(row: PpaRowView): boolean {
+  const standing = rowStanding(row)
+  return row.row_kind === 'ppa' && (standing === 'pending' || standing === 'approved')
+}
+
+/**
+ * May a ticked row be approved with the others: one waiting to be read, whose profile
  * would not have it refused. A returned row waits for its encoder first.
  */
 export function canApproveTogether(row: PpaRowView): boolean {

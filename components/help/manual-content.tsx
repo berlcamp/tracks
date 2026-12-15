@@ -532,11 +532,12 @@ export function ManualContent() {
           <Step>For each row, open the row menu and choose <Ui>Approve</Ui> or
             <Ui>Return for revision</Ui>. Approving may carry a remark (e.g. “checked against the
             PPMP”); returning needs a reason, which the encoder sees.</Step>
-          <Step>To approve several at once, tick the box beside each row, or the box at the top for
-            every row on screen that is waiting, then choose <Ui>Approve selected</Ui>. Filter by
-            encoder or by review status first to narrow the list; rows a filter hides are never
-            approved. A row has no box if it is approved, returned, or a Development PPA whose
-            Project Profile is incomplete.</Step>
+          <Step>To decide on several at once, tick the box beside each row, or the box at the top for
+            every row on screen, then choose <Ui>Approve selected</Ui> or <Ui>Return for
+            revision</Ui>. One reason covers all the rows you return, approved ones included.
+            Filter by encoder or by review status first to narrow the list; rows a filter hides are
+            left alone. A row already returned has no box, and a Development PPA whose Project
+            Profile is incomplete can be returned but not approved.</Step>
           <Step>To take back an approval, choose <Ui>Approve again</Ui> or <Ui>Return for revision</Ui>
             on the approved row. Every decision is kept in order; nothing is overwritten.</Step>
           <Step>When every row is approved, choose <Ui>Submit to Planning Office</Ui> and confirm. Until then the
