@@ -99,6 +99,11 @@ Returning requires a reason; approving does not.
   resubmits without re-reading what they already passed, and City Planning
   reads it afresh afterwards. It is the only way out of an AIP that was
   accepted before its rows were read.
+- **View timeline** on the AIP screen (`canViewTimeline`: the office's head and City
+  Planning) is put together from `audit_logs` and `ppa_reviews` by `lib/aip/timeline.ts`;
+  nothing is written for it. `finalize_aip_period()` logs the year and not each AIP, and
+  scripts log neither, so both are read back from the year's log and the `aips` stamps.
+  Decisions follow `ppas_read`, so City Planning reads none of a draft's.
 - **Accepting is City Planning's signature on the lines**, as submitting is the
   head's: `accept_aip()` refuses while any row is unread or standing as
   returned (`0015`). It has to, because acceptance freezes the rows and
@@ -1004,7 +1009,7 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 370 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm test             # 378 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
 npm run test:db      # 803 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database

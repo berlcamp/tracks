@@ -269,6 +269,18 @@ export function canReopen(ctx: EditContext): boolean {
 }
 
 /**
+ * The document's timeline is for the head who signs it and for City Planning, who
+ * receive it. Placement rather than secrecy: the logs behind it are read by everyone
+ * provisioned, so `aipTimeline` asks this and no policy does.
+ */
+export function canViewTimeline(
+  ctx: Pick<EditContext, 'role' | 'isSuperAdmin' | 'departmentId' | 'aipDepartmentId'>,
+): boolean {
+  return isPlanning(ctx.role, ctx.isSuperAdmin)
+    || (ctx.role === 'dept_head' && ctx.departmentId === ctx.aipDepartmentId)
+}
+
+/**
  * Mirrors tracks.finalize_aip_period(). The administrator's one signature over
  * the whole consolidated programme — and it is refused while anything in it is
  * still being argued about.

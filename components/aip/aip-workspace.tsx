@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { Download, FileText, Send, CheckCircle2, RotateCcw, Undo2 } from 'lucide-react'
+import { Download, FileText, History, Send, CheckCircle2, RotateCcw, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { SubmissionSwitcher } from './submission-switcher'
 import { PpaDialog } from './ppa-dialog'
 import { ProfileDialog } from './profile-dialog'
 import { RowHistoryDialog } from './row-history'
+import { TimelineDialog } from './timeline-dialog'
 import { useSavedRows } from './use-saved-rows'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -26,7 +27,8 @@ import { withDecision, type ReviewedTogether } from '@/lib/aip/saved-rows'
 import { dateTime, moneyTotal } from '@/lib/format'
 import {
   AIP_STATUS_LABELS, canAccept, canDeleteRow, canEditPpa, canModifyStructure,
-  canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, canTakeBack, draftReading, lockOf, reviewStage,
+  canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, canTakeBack, canViewTimeline, draftReading,
+  lockOf, reviewStage,
   type EditContext,
 } from '@/lib/auth/permissions'
 import { routes } from '@/lib/routes'
@@ -85,6 +87,7 @@ export function AipWorkspace({
   const [acceptOpen, setAcceptOpen] = useState(false)
   const [history, setHistory] = useState<PpaRowView | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [timelineOpen, setTimelineOpen] = useState(false)
   const [profile, setProfile] = useState<{ id: string; canEdit: boolean } | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [pending, startTransition] = useTransition()
@@ -143,6 +146,12 @@ export function AipWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canViewTimeline(ctx) ? (
+            <Button variant="outline" onClick={() => setTimelineOpen(true)}>
+              <History className="size-4" /> View timeline
+            </Button>
+          ) : null}
+
           {developmentRows.length > 0 ? (
             <Button variant="outline" asChild>
               <a href={routes.aipProfiles(aip.id)} target="_blank" rel="noreferrer">
@@ -351,6 +360,7 @@ export function AipWorkspace({
         }}
       />
       <RowHistoryDialog row={history} open={historyOpen} onOpenChange={setHistoryOpen} />
+      <TimelineDialog aipId={aip.id} open={timelineOpen} onOpenChange={setTimelineOpen} />
 
       <ReviewDialog
         row={reviewing}

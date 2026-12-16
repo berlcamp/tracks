@@ -4,7 +4,10 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { requireSession } from '@/lib/auth/session'
+import { canViewTimeline } from '@/lib/auth/permissions'
 import { staleOfficeMessage } from '@/lib/auth/stale-office'
+import { timelineOf, type AipTimeline } from '@/lib/aip/timeline'
+import { getAipTimeline } from '@/lib/data/aip'
 import { routes } from '@/lib/routes'
 import { fail, type ActionResult } from './types'
 
@@ -129,6 +132,33 @@ export async function reopenAip(aipId: string, reason: string): Promise<ActionRe
     revalidatePath(routes.aip(aipId))
     revalidatePath(routes.aips)
     return { ok: true, data: undefined }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+/** What has happened to one document, read when its dialog opens. */
+export async function aipTimeline(aipId: string): Promise<ActionResult<AipTimeline>> {
+  try {
+    const session = await requireSession()
+    const record = await getAipTimeline(z.uuid().parse(aipId))
+    if (!record) throw new Error('This AIP is no longer on record.')
+    const viewer = {
+      role: session.role,
+      isSuperAdmin: session.isSuperAdmin,
+      departmentId: session.department?.id ?? null,
+      aipDepartmentId: record.department_id,
+    }
+    if (!canViewTimeline(viewer)) {
+      throw new Error('The timeline is for the department head of this office and City Planning.')
+    }
+    return {
+      ok: true,
+      data: {
+        events: timelineOf(record),
+        rowsWithheld: record.status === 'draft' && viewer.departmentId !== record.department_id,
+      },
+    }
   } catch (error) {
     return fail(error)
   }

@@ -10,6 +10,7 @@ import { readAllPages } from './pages'
 import { executionPeriodOf } from '@/lib/aip/periods'
 import { inWorksheetOrder } from '@/lib/aip/document-order'
 import { nameSectors } from '@/lib/aip/history'
+import type { TimelineLog, TimelineReview, TimelineSource } from '@/lib/aip/timeline'
 import type {
   Aip, AipPeriod, AipSectorTotals, AipTotals, Department, PeriodTotals, PpaProfile, PpaProfileComponent,
   PpaRowView, PpaRevision, Sector, SectorTotals, StatutoryFund, StatutoryFundTotals,
@@ -229,6 +230,84 @@ export async function getLastReturnToOffice(aipId: string): Promise<AipReturn | 
     returned_by: data.author?.full_name ?? null,
     returned_at: data.created_at,
     reason: data.new_values?.reason ?? '',
+  }
+}
+
+export interface AipTimelineRecord extends TimelineSource {
+  department_id: string
+  status: Aip['status']
+}
+
+interface Named { full_name: string }
+
+/**
+ * Everything on record about one document's movement. Decisions are found through their
+ * rows, so they follow `ppas_read`: a draft's are only for whoever reads the draft.
+ */
+export async function getAipTimeline(aipId: string): Promise<AipTimelineRecord | null> {
+  const supabase = await createClient()
+  const { data: aip, error } = await supabase
+    .from('aips')
+    .select('department_id, period_id, status, kind, fund_id, created_at, submitted_at, accepted_at, '
+      + 'creator:profiles!aips_created_by_fkey(full_name), '
+      + 'submitter:profiles!aips_submitted_by_fkey(full_name), '
+      + 'accepter:profiles!aips_accepted_by_fkey(full_name)')
+    .eq('id', aipId)
+    .maybeSingle<Pick<Aip, 'department_id' | 'period_id' | 'status' | 'kind' | 'fund_id'
+      | 'submitted_at' | 'accepted_at'> & {
+      created_at: string
+      creator: Named | null
+      submitter: Named | null
+      accepter: Named | null
+    }>()
+  if (error) throw new Error(error.message)
+  if (!aip) return null
+
+  const logsOf = async (entity: 'aip' | 'aip_period', id: string): Promise<TimelineLog[]> => {
+    const logs = await readAllPages((from, to) => supabase
+      .from('audit_logs').select('action, created_at, new_values, author:profiles(full_name)')
+      .eq('entity_type', entity).eq('entity_id', id)
+      .order('id').range(from, to)
+      .returns<{
+        action: string
+        created_at: string
+        new_values: TimelineLog['values']
+        author: Named | null
+      }[]>())
+    return logs.map((log) => ({
+      action: log.action, at: log.created_at, by: log.author?.full_name ?? null, values: log.new_values,
+    }))
+  }
+
+  const [logs, periodLogs, reviews] = await Promise.all([
+    logsOf('aip', aipId),
+    logsOf('aip_period', aip.period_id),
+    readAllPages((from, to) => supabase
+      .from('ppa_reviews')
+      .select('ppa_id, stage, decision, remarks, reviewed_at, author:profiles(full_name), ppa:ppas!inner(aip_id)')
+      .eq('ppa.aip_id', aipId)
+      .order('id').range(from, to)
+      .returns<(Omit<TimelineReview, 'at' | 'by'> & { reviewed_at: string; author: Named | null })[]>()),
+  ])
+
+  return {
+    department_id: aip.department_id,
+    status: aip.status,
+    aip: {
+      kind: aip.kind,
+      fund_id: aip.fund_id,
+      created_at: aip.created_at,
+      created_by: aip.creator?.full_name ?? null,
+      submitted_at: aip.submitted_at,
+      submitted_by: aip.submitter?.full_name ?? null,
+      accepted_at: aip.accepted_at,
+      accepted_by: aip.accepter?.full_name ?? null,
+    },
+    logs,
+    periodLogs,
+    reviews: reviews.map(({ ppa_id, stage, decision, remarks, reviewed_at, author }) => ({
+      ppa_id, stage, decision, remarks, at: reviewed_at, by: author?.full_name ?? null,
+    })),
   }
 }
 

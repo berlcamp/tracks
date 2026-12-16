@@ -39,6 +39,7 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'aip-forgot', title: 'If you forgot something after submitting' },
       { id: 'aip-lock', title: 'When a document is locked' },
       { id: 'aip-history', title: 'A row’s history' },
+      { id: 'aip-timeline', title: 'An AIP’s timeline' },
       { id: 'aip-supplemental', title: 'Supplemental AIPs' },
       { id: 'aip-statutory', title: 'Statutory funds' },
       { id: 'aip-export', title: 'Exporting and printing' },
@@ -632,6 +633,20 @@ export function ManualContent() {
           <li>A row that only moved because another was inserted above it reads <em>“Moved in the
             document”</em>.</li>
           <li>Entries made before the role was recorded say so rather than guess.</li>
+        </Bullets>
+      </ManualSection>
+
+      <ManualSection id="aip-timeline" title="An AIP’s timeline" audience={[HEAD, CPSO, ADMIN]}>
+        <P>
+          Choose <Ui>View timeline</Ui> at the top of an AIP to see what has happened to it, newest
+          first: when it was started, submitted, returned and accepted, who did each, and the reason
+          given for a return. Rows approved or returned together are one entry.
+        </P>
+        <Bullets>
+          <li>The annual AIP also shows when the consolidated programme went to the LDC, the Mayor and
+            the Council.</li>
+          <li>While an AIP is a draft, City Planning does not see decisions made on its rows.</li>
+          <li>What changed inside one row is in that row&apos;s <Ui>History</Ui>.</li>
         </Bullets>
       </ManualSection>
 
