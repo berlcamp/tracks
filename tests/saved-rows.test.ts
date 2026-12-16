@@ -1,7 +1,7 @@
 // What the grid shows between a save and the page that follows it.
 
 import { describe, expect, it } from 'vitest'
-import { withSavedRows } from '@/lib/aip/saved-rows'
+import { withDecision, withSavedRows } from '@/lib/aip/saved-rows'
 import type { PpaRowView, SavedPpa, Sector } from '@/types/tracks'
 
 const BEFORE = '2026-12-16T01:00:00.5+00:00'
@@ -69,5 +69,20 @@ describe('withSavedRows', () => {
     ], edit('h', { sector_id: null }), SECTORS)
     expect(rows.filter((r) => r.id === 'h').map((r) => [r.description, r.sector_id]))
       .toEqual([['h edited', 'public'], ['h edited', 'social']])
+  })
+})
+
+describe('withDecision', () => {
+  it('records each stage in its own columns, and opens or closes City Planning’s return', () => {
+    const decide = (stage: 'department' | 'planning', decision: 'approved' | 'returned') =>
+      withDecision([row('a', 1, { is_returned: false }), row('b', 2)],
+        { ids: new Set(['a']), stage, decision, remarks: 'Why' })
+    const [head, other] = decide('department', 'returned')
+    expect(head).toMatchObject({ review_status: 'returned', dept_status: 'returned', is_returned: false })
+    expect(other!.review_status).toBeUndefined()
+    expect(decide('planning', 'returned')[0])
+      .toMatchObject({ planning_status: 'returned', is_returned: true, open_return_reason: 'Why' })
+    expect(decide('planning', 'approved')[0])
+      .toMatchObject({ planning_status: 'approved', is_returned: false, open_return_reason: null })
   })
 })

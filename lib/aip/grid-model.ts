@@ -51,21 +51,26 @@ export function rowStanding(
 }
 
 /**
- * May this row be ticked: one waiting to be read, or approved and so able to be sent
- * back. A returned row is already with its encoder.
+ * Waiting for whoever is reading the document. City Planning's own `returned` stands on a
+ * row until they decide again, so one the office corrected and sent back in waits too.
  */
-export function canReviewTogether(row: PpaRowView): boolean {
+function awaitsReading(row: PpaRowView): boolean {
   const standing = rowStanding(row)
-  return row.row_kind === 'ppa' && (standing === 'pending' || standing === 'approved')
+  return standing === 'pending'
+    || (standing === 'returned' && row.aip_status === 'submitted' && !row.is_returned)
 }
 
 /**
- * May a ticked row be approved with the others: one waiting to be read, whose profile
- * would not have it refused. A returned row waits for its encoder first.
+ * May this row be ticked: one waiting to be read, or approved and so able to be sent
+ * back. A row returned and not yet corrected is already with its office.
  */
+export function canReviewTogether(row: PpaRowView): boolean {
+  return row.row_kind === 'ppa' && (awaitsReading(row) || rowStanding(row) === 'approved')
+}
+
+/** May a ticked row be approved with the others: one waiting, whose profile allows it. */
 export function canApproveTogether(row: PpaRowView): boolean {
-  return row.row_kind === 'ppa' && rowStanding(row) === 'pending'
-    && profileStanding(row) !== 'incomplete'
+  return row.row_kind === 'ppa' && awaitsReading(row) && profileStanding(row) !== 'incomplete'
 }
 
 const EMPTY: AmountTotals = { ps: 0, mooe: 0, fe: 0, co: 0, total: 0 }

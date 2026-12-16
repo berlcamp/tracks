@@ -162,17 +162,21 @@ export function AipGrid({
   )
 
   // A tick counts only while its row is on screen: nobody decides on a row a filter has
-  // hidden from them.
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
+  // hidden from them. It also lapses once the row has been decided on since, or the rows
+  // just approved would still be ticked for whatever is pressed next.
+  const [ticked, setTicked] = useState<ReadonlyMap<string, PpaRowView['review_status']>>(
+    () => new Map())
+  const isTicked = (row: PpaRowView) =>
+    ticked.has(row.id) && ticked.get(row.id) === row.review_status
   const selectable = useMemo(
     () => (onReviewSelected ? filtered.filter(canReviewTogether) : []),
     [onReviewSelected, filtered])
-  const selected = selectable.filter((row) => ticked.has(row.id))
+  const selected = selectable.filter(isTicked)
   const approvable = selected.filter(canApproveTogether)
   const tick = (list: PpaRowView[], on: boolean) => setTicked((current) => {
-    const next = new Set(current)
+    const next = new Map(current)
     for (const row of list) {
-      if (on) next.add(row.id)
+      if (on) next.set(row.id, row.review_status)
       else next.delete(row.id)
     }
     return next
@@ -202,7 +206,7 @@ export function AipGrid({
             canReviewTogether(row) ? (
               <Checkbox
                 className="ml-1"
-                checked={ticked.has(row.id)}
+                checked={isTicked(row)}
                 onCheckedChange={(on) => tick([row], on === true)}
                 aria-label={`Select item ${row.item_no}`}
               />
@@ -496,7 +500,7 @@ export function AipGrid({
           <span className="font-medium" aria-live="polite">
             {selected.length} PPA{selected.length === 1 ? '' : 's'} selected
           </span>
-          <Button size="sm" variant="ghost" onClick={() => setTicked(new Set())}>Clear</Button>
+          <Button size="sm" variant="ghost" onClick={() => setTicked(new Map())}>Clear</Button>
           <Button size="sm" variant="outline" onClick={() => onReviewSelected(selected, 'returned')}>
             <Undo2 className="size-4" /> Return for revision
           </Button>

@@ -80,11 +80,14 @@ Returning requires a reason; approving does not.
 
 - **An approved row is frozen.** The department cannot edit or delete it. To
   change it the approval is withdrawn first, which is a second entry in the log.
-- **The head may approve or return several rows at once** (checkboxes on the draft grid).
+- **The head and City Planning may each approve or return several rows at once**
+  (checkboxes on the grid, wherever `canReviewPpa` says yes).
   `reviewPpas` calls `review_ppa` once per row, so every gate and log entry is the
   ordinary one; a refused row does not undo the others. Waiting and approved rows can be
   ticked (`canReviewTogether`), only waiting ones are approved (`canApproveTogether`), and
   a ticked row a filter hides is left alone. A bulk return records one reason on each row.
+  City Planning's `returned` stands until they decide again, so a row corrected and sent
+  back in is tickable although it reads "For revision".
 - **The head cannot submit until every row is approved.** They sign for the
   lines, not the folder.
 - **Submitting opens a fresh reading.** The head's approval is not City
@@ -1000,11 +1003,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 368 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm test             # 370 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
 npm run test:db      # 803 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 94 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 95 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

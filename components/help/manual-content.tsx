@@ -556,7 +556,9 @@ export function ManualContent() {
           <Step>Open <Ui>Submissions</Ui>. To read one sector across every office, choose it under
             <Ui> Sector</Ui>. Then open a submitted document.</Step>
           <Step>For each row, choose <Ui>Approve</Ui> or <Ui>Return for revision</Ui> from its row menu.
-            Returning needs a reason.</Step>
+            Returning needs a reason. To decide on several at once, tick their boxes, or the box at
+            the top for every row on screen, then choose <Ui>Approve selected</Ui> or <Ui>Return for
+            revision</Ui>. A row still with the office for correction has no box.</Step>
           <Step>If you returned anything, the document goes to <Ui>Returned for correction</Ui>, and
             only the returned rows open for the office. Three returned items out of 200 do not
             reopen the other 197.</Step>

@@ -5,7 +5,7 @@
 // old ones, which would also be what reopening the row offers to save again.
 
 import { inWorksheetOrder } from './document-order'
-import type { PpaRowView, SavedPpa, Sector } from '@/types/tracks'
+import type { PpaRowView, ReviewDecision, SavedPpa, Sector } from '@/types/tracks'
 
 /**
  * The rows with each saved edit in place, for as long as the page's own copy is older.
@@ -59,5 +59,29 @@ function renumber(rows: PpaRowView[], documents: ReadonlySet<string>): PpaRowVie
     const item = (counts.get(row.aip_id) ?? 0) + 1
     counts.set(row.aip_id, item)
     return { ...row, item_no: item }
+  })
+}
+
+/** A decision made on several rows at once, and who made it. */
+export interface ReviewedTogether {
+  ids: ReadonlySet<string>
+  stage: 'department' | 'planning'
+  decision: ReviewDecision
+  remarks: string | null
+}
+
+/** The rows with that decision on them, as review_ppa records it at each stage. */
+export function withDecision(rows: PpaRowView[], done: ReviewedTogether): PpaRowView[] {
+  const { decision, remarks } = done
+  return rows.map((row) => {
+    if (!done.ids.has(row.id)) return row
+    const read = { ...row, review_status: decision, review_remarks: remarks }
+    if (done.stage === 'department') return { ...read, dept_status: decision, dept_remarks: remarks }
+    // City Planning's return opens the row to its office; their approval closes one.
+    const returned = decision === 'returned'
+    return {
+      ...read, planning_status: decision, planning_remarks: remarks,
+      is_returned: returned, open_return_reason: returned ? remarks : null,
+    }
   })
 }

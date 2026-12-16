@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { AipGrid, type RowPlacement } from './aip-grid'
 import { ReopenDialog } from './reopen-dialog'
 import { ReviewDialog } from './review-dialog'
-import { BulkReviewDialog, type BulkReview, type BulkReviewed } from './bulk-review-dialog'
+import { BulkReviewDialog, type BulkReview } from './bulk-review-dialog'
 import { HeadHandover } from './head-handover'
 import { SubmissionSwitcher } from './submission-switcher'
 import { PpaDialog } from './ppa-dialog'
@@ -22,6 +22,7 @@ import {
 import { acceptAip, resolveReturn, submitAip, takeBackPpas } from '@/app/actions/aip'
 import { deletePpa } from '@/app/actions/ppa'
 import { useLoadingWhile } from '@/components/layout/loading-bar'
+import { withDecision, type ReviewedTogether } from '@/lib/aip/saved-rows'
 import { moneyTotal } from '@/lib/format'
 import {
   AIP_STATUS_LABELS, canAccept, canDeleteRow, canEditPpa, canModifyStructure,
@@ -62,16 +63,11 @@ export function AipWorkspace({
   // Rows just decided on together read so at once. This holds for the page they were
   // decided on; the one that follows carries the decisions itself.
   const [justReviewed, setJustReviewed] =
-    useState<(BulkReviewed & { page: PpaRowView[] }) | null>(null)
+    useState<(ReviewedTogether & { page: PpaRowView[] }) | null>(null)
   const reviewedHere = justReviewed?.page === pageRows ? justReviewed : null
   useLoadingWhile(reviewedHere !== null)
-  const rows = useMemo(() => (reviewedHere === null ? savedRows : savedRows.map((row) =>
-    (reviewedHere.ids.has(row.id)
-      ? {
-          ...row, dept_status: reviewedHere.decision, dept_remarks: reviewedHere.remarks,
-          review_status: reviewedHere.decision, review_remarks: reviewedHere.remarks,
-        }
-      : row))), [savedRows, reviewedHere])
+  const rows = useMemo(() => (reviewedHere === null ? savedRows : withDecision(savedRows, reviewedHere)),
+    [savedRows, reviewedHere])
   const [bulk, setBulk] = useState<BulkReview | null>(null)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [editing, setEditing] = useState<PpaRowView | null>(null)
@@ -304,7 +300,7 @@ export function AipWorkspace({
         onReview={(row, next) => {
           setReviewing(row); setDecision(next); setReviewOpen(true)
         }}
-        onReviewSelected={mayReview && stage === 'department'
+        onReviewSelected={mayReview
           ? (selected, next) => { setBulk({ rows: selected, decision: next }); setBulkOpen(true) }
           : undefined}
         canTakeBack={mayTakeBack}
@@ -360,6 +356,7 @@ export function AipWorkspace({
       <BulkReviewDialog
         aipId={aip.id}
         review={bulk}
+        stage={stage}
         open={bulkOpen}
         onOpenChange={setBulkOpen}
         onReviewed={(done) => setJustReviewed({ ...done, page: pageRows })}

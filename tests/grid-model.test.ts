@@ -164,6 +164,15 @@ describe('filterRows', () => {
       row({ id: 'd', ...sent, category: 'development', profile_gaps: ['Objectives'] }))).toBe(false)
   })
 
+  it('lets City Planning tick a returned row only once it is corrected and sent back in', () => {
+    const returned = { review_status: 'returned' as const, submitted_to_head_at: '2026-12-16T01:00:00+00:00' }
+    const open = row({ id: 'open', ...returned, aip_status: 'submitted', is_returned: true })
+    const corrected = row({ id: 'corrected', ...returned, aip_status: 'returned' })
+    const sentIn = row({ id: 'sent in', ...returned, aip_status: 'submitted' })
+    expect([open, corrected, sentIn].map(canApproveTogether)).toEqual([false, false, true])
+    expect([open, corrected, sentIn].map(canReviewTogether)).toEqual([false, false, true])
+  })
+
   it('returns everything for an empty query', () => {
     expect(filterRows(rows, '   ')).toHaveLength(3)
   })
