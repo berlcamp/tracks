@@ -142,16 +142,19 @@ export function AipWorkspace({
                 {openReturns} item{openReturns === 1 ? '' : 's'} returned
               </Badge>
             ) : null}
+            {/* Beside the status, because it is how the document came to it. */}
+            {canViewTimeline(ctx) ? (
+              <Button
+                variant="ghost" size="xs" className="text-muted-foreground"
+                onClick={() => setTimelineOpen(true)}
+              >
+                <History /> View timeline
+              </Button>
+            ) : null}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canViewTimeline(ctx) ? (
-            <Button variant="outline" onClick={() => setTimelineOpen(true)}>
-              <History className="size-4" /> View timeline
-            </Button>
-          ) : null}
-
           {developmentRows.length > 0 ? (
             <Button variant="outline" asChild>
               <a href={routes.aipProfiles(aip.id)} target="_blank" rel="noreferrer">

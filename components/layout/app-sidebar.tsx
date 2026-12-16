@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from '@/components/ui/sidebar'
 import { TracksMark } from '@/components/marketing/tracks-mark'
@@ -12,11 +12,10 @@ import { routes } from '@/lib/routes'
 import { NavIcon } from './nav-icon'
 
 export function AppSidebar({
-  sections, subtitle, footer, switcher,
+  sections, subtitle, switcher,
 }: {
   sections: NavSection[]
   subtitle: string
-  footer: React.ReactNode
   /** Replaces the TRACKS mark for a person who holds more than one office. */
   switcher?: React.ReactNode
 }) {
@@ -67,8 +66,6 @@ export function AppSidebar({
           </SidebarGroup>
         ))}
       </SidebarContent>
-
-      <SidebarFooter>{footer}</SidebarFooter>
     </Sidebar>
   )
 }

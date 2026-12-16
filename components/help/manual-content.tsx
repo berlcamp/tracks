@@ -212,7 +212,7 @@ export function ManualContent() {
             Planning Administrator to invite you (see <a className="underline" href="#settings-access">Access</a>).
           </p>
         </Callout>
-        <P>To sign out, open the menu with your name at the bottom of the sidebar.</P>
+        <P>To sign out, open your account menu at the right of the header.</P>
       </ManualSection>
 
       <ManualSection id="the-screen" title="Finding your way around">
@@ -638,7 +638,7 @@ export function ManualContent() {
 
       <ManualSection id="aip-timeline" title="An AIP’s timeline" audience={[HEAD, CPSO, ADMIN]}>
         <P>
-          Choose <Ui>View timeline</Ui> at the top of an AIP to see what has happened to it, newest
+          Choose <Ui>View timeline</Ui> beside the status at the top of an AIP to see what has happened to it, newest
           first: when it was started, submitted, returned and accepted, who did each, and the reason
           given for a return. Rows approved or returned together are one entry.
         </P>

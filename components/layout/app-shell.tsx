@@ -8,8 +8,8 @@ import { listActiveDepartments } from '@/lib/data/aip'
 import { ActAsBanner, ActAsSwitcher } from './act-as-switcher'
 import { AppSidebar } from './app-sidebar'
 import { OfficeSwitcher } from './office-switcher'
-import { SidebarUserMenu } from './sidebar-user-menu'
 import { ThemeToggle } from './theme-toggle'
+import { UserMenu } from './user-menu'
 
 export async function AppShell({
   session, children,
@@ -45,14 +45,6 @@ export async function AppShell({
             }))}
           />
         ) : undefined}
-        footer={
-          <SidebarUserMenu
-            fullName={session.profile.full_name}
-            email={session.profile.email}
-            avatarUrl={session.profile.avatar_url}
-            roleLabel={roleLabel}
-          />
-        }
       />
       {/* SidebarInset ships `w-full`, which measures the wrapper's full width and
           then sits *after* the 256px rail — pushing the document 256px wider than
@@ -65,7 +57,7 @@ export async function AppShell({
           <Separator orientation="vertical" className="mr-1 h-4" />
           <span className={session.canActAs
             ? 'hidden truncate text-sm text-muted-foreground lg:inline'
-            : 'text-sm text-muted-foreground'}>
+            : 'truncate text-sm text-muted-foreground'}>
             {session.department ? session.department.display_name : 'City-wide'}
           </span>
           <div className="ml-auto flex min-w-0 items-center gap-2">
@@ -80,6 +72,13 @@ export async function AppShell({
               />
             ) : null}
             <ThemeToggle />
+            <UserMenu
+              fullName={session.profile.full_name}
+              email={session.profile.email}
+              avatarUrl={session.profile.avatar_url}
+              roleLabel={roleLabel}
+              compact={session.canActAs}
+            />
           </div>
         </header>
         {session.isActing ? (

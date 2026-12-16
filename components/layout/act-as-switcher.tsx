@@ -65,7 +65,7 @@ export function ActAsSwitcher({ acting, departments }: {
           })
         }}
       >
-        <SelectTrigger size="sm" className="w-32 sm:w-56" aria-label="Test as role">
+        <SelectTrigger size="sm" className="w-32 min-w-0 sm:w-56" aria-label="Test as role">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -83,7 +83,7 @@ export function ActAsSwitcher({ acting, departments }: {
           if (acting.role) go({ role: acting.role, departmentId })
         }}
       >
-        <SelectTrigger size="sm" className="w-28 sm:w-64" aria-label="Test as department">
+        <SelectTrigger size="sm" className="w-28 min-w-0 sm:w-64" aria-label="Test as department">
           <SelectValue placeholder="City-wide" />
         </SelectTrigger>
         <SelectContent>
