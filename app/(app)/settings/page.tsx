@@ -6,6 +6,7 @@ import { DepartmentsPanel } from '@/components/settings/departments-panel'
 import { PeriodsPanel } from '@/components/settings/periods-panel'
 import { UsersPanel } from '@/components/settings/users-panel'
 import { StatutoryFundsPanel } from '@/components/settings/statutory-funds-panel'
+import { DemoPanel } from '@/components/settings/demo-panel'
 import { ProcurementModesPanel } from '@/components/settings/procurement-modes-panel'
 import { listFundsWithDepartments } from '@/lib/data/statutory'
 import { listProcurementModes } from '@/lib/data/ppmp'
@@ -35,7 +36,7 @@ export default async function SettingsPage() {
   const session = await requireRole(['planning_admin'])
   const supabase = await createClient()
 
-  const [sectors, departments, periods, users, invites, funds, modes] = await Promise.all([
+  const [sectors, departments, periods, users, invites, funds, modes, demo] = await Promise.all([
     supabase.from('sectors').select('*').order('sort_order'),
     supabase.from('departments').select('*').order('sort_order'),
     supabase.from('aip_periods').select('*').order('year', { ascending: false }),
@@ -47,6 +48,7 @@ export default async function SettingsPage() {
     supabase.from('invites').select('*').order('created_at', { ascending: false }),
     listFundsWithDepartments(),
     listProcurementModes({ includeInactive: true }),
+    supabase.from('lgu_settings').select('demo_mode').maybeSingle<{ demo_mode: boolean }>(),
   ])
 
   return (
@@ -67,6 +69,7 @@ export default async function SettingsPage() {
           <TabsTrigger value="modes">Procurement modes</TabsTrigger>
           <TabsTrigger value="periods">AIP periods</TabsTrigger>
           <TabsTrigger value="users">Access</TabsTrigger>
+          <TabsTrigger value="demo">Demo</TabsTrigger>
         </TabsList>
 
         <TabsContent value="sectors" className="mt-5">
@@ -96,6 +99,9 @@ export default async function SettingsPage() {
             departments={(departments.data ?? []) as Department[]}
             selfProfileId={session.profile.id}
           />
+        </TabsContent>
+        <TabsContent value="demo" className="mt-5">
+          <DemoPanel enabled={demo.error ? null : demo.data?.demo_mode ?? false} />
         </TabsContent>
       </Tabs>
     </div>

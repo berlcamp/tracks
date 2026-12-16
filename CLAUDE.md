@@ -843,7 +843,7 @@ execution and PDF export. The AIP's own locks are unchanged — `can_edit_ppa`,
   would refuse it otherwise. `ppmp_item_revisions` survives it. `procurement_modes` is reference data under Settings; the seed list in
   `0023` is to be checked against the RA 12009 IRR before release.
 
-## Demo mode was removed
+## The demo year was removed
 
 `0036` withdrew it: the hidden demo year (`aip_periods.is_demo`), its switch
 (`lgu_settings.demo_mode`), the RLS predicate (`period_visible()`), the
@@ -860,6 +860,9 @@ nothing hides it; it is marked instead: every reference starts `SAMPLE-` and
 the people on it are `(sample)` profiles with no sign-in.
 `2026-12-15-remove-sample-data.sql` takes out exactly that, and leaves real
 documents alone.
+
+**Settings → Demo is a switch that does nothing yet** (`0044`), put back at the office's
+request. It stores `lgu_settings.demo_mode`, which no policy, function or screen reads.
 
 **Which year a screen opens on.** The AIP screens (Submissions, Consolidated
 AIP, the deck) open on the latest year, where encoding happens. The execution
@@ -1025,7 +1028,7 @@ npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
 npm test             # 384 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 826 SQL tests against a throwaway Postgres.app database
+npm run test:db      # 830 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
 npm run test:e2e     # 96 Playwright tests against the local stack (2 skip themselves on a fresh stack)

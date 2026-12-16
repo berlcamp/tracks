@@ -84,6 +84,7 @@ export const OUTLINE: OutlinePart[] = [
       { id: 'settings-periods', title: 'AIP periods' },
       { id: 'settings-funds', title: 'Statutory funds and procurement modes' },
       { id: 'settings-access', title: 'Access: inviting and managing people' },
+      { id: 'settings-demo', title: 'Demo mode' },
       { id: 'settings-act-as', title: 'Testing as another role' },
     ],
   },
@@ -1100,6 +1101,11 @@ export function ManualContent() {
           <li>An invitation shown as <strong>superseded</strong> was sent to someone already signed in;
             nothing more is needed.</li>
         </Bullets>
+      </ManualSection>
+
+      <ManualSection id="settings-demo" title="Demo mode" audience={[ADMIN]}>
+        <P><Ui>Settings</Ui> → <Ui>Demo</Ui> has one switch, on or off. The choice is saved, but it
+          does not change anything in TRACKS yet.</P>
       </ManualSection>
 
       <ManualSection id="settings-act-as" title="Testing as another role" audience={['Super administrator']}>

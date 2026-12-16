@@ -120,3 +120,24 @@ select tracks_test.ok(
 select tracks_test.ok(
   (select count(*) from tracks.ppa_revisions) >= (select revisions from wipe_baseline),
   '94g. The revision trail is not erased');
+
+-- ---------------------------------------------------------------------------
+-- 95. The Demo switch (0044) is the planning administrator's to turn
+-- ---------------------------------------------------------------------------
+
+select tracks_test.logout();
+select tracks_test.eq((select demo_mode from tracks.lgu_settings), false, '95a. Demo mode starts off');
+select tracks_test.login(:PLAN_ADMIN::uuid);
+insert into tracks.lgu_settings (id, demo_mode) values (true, true)
+  on conflict (id) do update set demo_mode = excluded.demo_mode;
+select tracks_test.eq((select demo_mode from tracks.lgu_settings), true, '95b. The planning administrator turns it on');
+insert into tracks.lgu_settings (id, demo_mode) values (true, false)
+  on conflict (id) do update set demo_mode = excluded.demo_mode;
+select tracks_test.eq((select demo_mode from tracks.lgu_settings), false, '95c. ... and off again');
+select tracks_test.logout();
+select tracks_test.login(:PLAN_STAFF::uuid);
+select tracks_test.throws(
+  $$insert into tracks.lgu_settings (id, demo_mode) values (true, true)
+    on conflict (id) do update set demo_mode = excluded.demo_mode$$,
+  '95d. A sector officer cannot');
+select tracks_test.logout();

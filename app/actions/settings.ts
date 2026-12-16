@@ -16,6 +16,23 @@ import { fail, type ActionResult } from './types'
  * (tracks.is_planning_admin) refuse the write regardless.
  */
 
+/** Settings → Demo. Stored only: nothing reads it to decide anything yet. */
+export async function setDemoMode(on: boolean): Promise<ActionResult> {
+  try {
+    await requireRole(['planning_admin'])
+    const supabase = await createClient()
+
+    const { error } = await supabase
+      .from('lgu_settings').upsert({ id: true, demo_mode: on === true })
+    if (error) throw new Error(friendly(error.message))
+
+    revalidatePath(routes.settings)
+    return { ok: true, data: undefined }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
 export async function upsertSector(input: unknown): Promise<ActionResult> {
   try {
     await requireRole(['planning_admin'])

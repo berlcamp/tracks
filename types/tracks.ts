@@ -70,6 +70,8 @@ export interface LguSettings {
   province: string | null
   region: string | null
   logo_url: string | null
+  /** Settings → Demo. Nothing reads it to decide anything. */
+  demo_mode: boolean
 }
 
 export interface Aip {
