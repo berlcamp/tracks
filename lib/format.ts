@@ -31,6 +31,15 @@ export function longDate(iso: string): string {
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}` : iso
 }
 
+const STAMP = new Intl.DateTimeFormat('en-PH', {
+  timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short',
+})
+
+/** A moment, in Philippine time whichever machine renders it: the server's clock is UTC. */
+export function dateTime(iso: string): string {
+  return STAMP.format(new Date(iso))
+}
+
 /** "2027-01-01" -> "January 2027". Parsed from the string: `new Date()` would
  *  shift the month for anyone east of UTC. */
 export function schedule(iso: string | null | undefined): string {

@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation'
 import { requireSession } from '@/lib/auth/session'
-import { getAipDetail, getSectors, listNotSubmitted } from '@/lib/data/aip'
+import { getAipDetail, getLastReturnToOffice, getSectors, listNotSubmitted } from '@/lib/data/aip'
 import { AipWorkspace } from '@/components/aip/aip-workspace'
-import type { EditContext } from '@/lib/auth/permissions'
+import { isPlanning, type EditContext } from '@/lib/auth/permissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,8 +29,14 @@ export default async function AipPage({ params, searchParams }: {
     periodStatus: detail.period.status,
   }
 
-  const notSubmitted = session.role === 'dept_head' && detail.aip.status === 'draft'
-    ? await listNotSubmitted(id) : []
+  // Why the office has it again is for that office and for City Planning.
+  const isDraft = detail.aip.status === 'draft'
+  const concerns = ctx.departmentId === ctx.aipDepartmentId
+    || isPlanning(session.role, session.isSuperAdmin)
+  const [notSubmitted, returnedToOffice] = await Promise.all([
+    isDraft && session.role === 'dept_head' ? listNotSubmitted(id) : [],
+    isDraft && concerns ? getLastReturnToOffice(id) : null,
+  ])
 
   return (
     <AipWorkspace
@@ -43,6 +49,7 @@ export default async function AipPage({ params, searchParams }: {
       initialSectorId={sector}
       fundLabel={detail.fundLabel}
       notSubmitted={notSubmitted}
+      returnedToOffice={returnedToOffice}
       ctx={ctx}
     />
   )

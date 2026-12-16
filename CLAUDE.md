@@ -93,8 +93,9 @@ Returning requires a reason; approving does not.
 - **Submitting opens a fresh reading.** The head's approval is not City
   Planning's, so `review_status` returns to `pending` at the planning stage.
 - **City Planning hands a submission back with `reopen_aip`**, from the
-  **Return AIP to office** button on the AIP screen ("reopen" in the code and here). It needs a reason, which goes to the audit log, and
-  it returns the AIP to `draft` without erasing a single review — so the head
+  **Return AIP to office** button on the AIP screen ("reopen" in the code and here).
+  It needs a reason, which goes to the audit log and is shown on the draft to that
+  office and to City Planning (`getLastReturnToOffice`), and it returns the AIP to `draft` without erasing a single review — so the head
   resubmits without re-reading what they already passed, and City Planning
   reads it afresh afterwards. It is the only way out of an AIP that was
   accepted before its rows were read.

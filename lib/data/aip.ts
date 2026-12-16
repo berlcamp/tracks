@@ -201,6 +201,37 @@ export async function listNotSubmitted(aipId: string): Promise<NotSubmitted[]> {
   return (data ?? []) as NotSubmitted[]
 }
 
+/** City Planning's last return of a whole AIP to its office: who, when and why. */
+export interface AipReturn {
+  returned_by: string | null
+  returned_at: string
+  reason: string
+}
+
+/**
+ * Asked for a draft only, where it is why the office has the document again. The audit
+ * log is where reopen_aip() keeps the reason, and everyone provisioned may read it.
+ */
+export async function getLastReturnToOffice(aipId: string): Promise<AipReturn | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('audit_logs')
+    .select('created_at, new_values, author:profiles(full_name)')
+    .eq('entity_type', 'aip').eq('entity_id', aipId).eq('action', 'AIP_REOPENED')
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1)
+    .maybeSingle<{
+      created_at: string
+      new_values: { reason?: string } | null
+      author: { full_name: string } | null
+    }>()
+  if (error) throw new Error(error.message)
+  return data && {
+    returned_by: data.author?.full_name ?? null,
+    returned_at: data.created_at,
+    reason: data.new_values?.reason ?? '',
+  }
+}
+
 /** Annual first, then supplementals in the order they were filed. */
 export function sortSubmissions(rows: AipTotals[]): AipTotals[] {
   return [...rows].sort((a, b) =>

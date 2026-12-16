@@ -23,14 +23,14 @@ import { acceptAip, resolveReturn, submitAip, takeBackPpas } from '@/app/actions
 import { deletePpa } from '@/app/actions/ppa'
 import { useLoadingWhile } from '@/components/layout/loading-bar'
 import { withDecision, type ReviewedTogether } from '@/lib/aip/saved-rows'
-import { moneyTotal } from '@/lib/format'
+import { dateTime, moneyTotal } from '@/lib/format'
 import {
   AIP_STATUS_LABELS, canAccept, canDeleteRow, canEditPpa, canModifyStructure,
   canReopen, canReviewPpa, canSeeReviewColumn, canSubmit, canTakeBack, draftReading, lockOf, reviewStage,
   type EditContext,
 } from '@/lib/auth/permissions'
 import { routes } from '@/lib/routes'
-import type { NotSubmitted } from '@/lib/data/aip'
+import type { AipReturn, NotSubmitted } from '@/lib/data/aip'
 import type {
   Aip, AipPeriod, AipTotals, Department, PpaRowView, ReviewDecision, Sector,
 } from '@/types/tracks'
@@ -43,7 +43,7 @@ import type {
  */
 export function AipWorkspace({
   aip, period, department, rows: pageRows, siblings, sectors, initialSectorId, ctx, fundLabel,
-  notSubmitted,
+  notSubmitted, returnedToOffice,
 }: {
   aip: Aip
   period: AipPeriod
@@ -56,6 +56,8 @@ export function AipWorkspace({
   ctx: EditContext
   /** What the encoders still hold, for the head. Empty to everyone else. */
   notSubmitted: NotSubmitted[]
+  /** Set on a draft that City Planning handed back. */
+  returnedToOffice: AipReturn | null
   /** "20% CDF" when this document is a statutory filing, else null. */
   fundLabel?: string | null
 }) {
@@ -180,6 +182,18 @@ export function AipWorkspace({
           ) : null}
         </div>
       </div>
+
+      {returnedToOffice ? (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <p className="font-medium">City Planning returned this AIP to the office.</p>
+          <p className="mt-1 whitespace-pre-line">{returnedToOffice.reason}</p>
+          <p className="mt-1 text-muted-foreground">
+            {returnedToOffice.returned_by ? `${returnedToOffice.returned_by}, ` : ''}
+            {dateTime(returnedToOffice.returned_at)}. Rows already approved stay approved; the
+            department head returns one to change it, then submits the AIP again.
+          </p>
+        </div>
+      ) : null}
 
       {programmeRows.length > 0 && (mayReview || ctx.role === 'dept_head') ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm">

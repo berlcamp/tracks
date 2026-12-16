@@ -569,7 +569,7 @@ export function ManualContent() {
         <H3>Returning a whole AIP to the office</H3>
         <P>
           <Ui>Return AIP to office</Ui> hands the whole document back to the office as a <Ui>Draft</Ui>. It needs a
-          reason, which goes to the audit log. Nothing already reviewed is erased: the head resubmits
+          reason, which the office sees at the top of the AIP until it submits again. Nothing already reviewed is erased: the head resubmits
           without re-reading rows they already passed, and you read it afresh afterwards. Use it when
           a returned item is not enough — for instance when rows need adding.
         </P>

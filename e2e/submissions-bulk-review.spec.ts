@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { pageLanded, signIn } from './helpers'
 
-/** Runs last by name: it leaves the CMO's annual AIP returned to its office. */
+/** Runs last by name: it leaves the CMO's annual AIP a draft again. */
 test('City Planning approves and returns several rows of a submission at once', async ({ page }) => {
   await signIn(page, 'planstaff@tracks.local')
   await page.goto('/aip')
@@ -36,4 +36,23 @@ test('City Planning approves and returns several rows of a submission at once', 
   await expect(page.getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: 'Select item 1', exact: true })).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: 'Select item 3', exact: true })).toBeVisible()
+
+  // Handing back the whole AIP says why, to the office that finds it a draft again.
+  await page.getByRole('button', { name: 'Return AIP to office' }).click()
+  await dialog.getByLabel(/^Reason/).fill('Two PPAs are missing.')
+  await dialog.getByRole('button', { name: 'Return AIP to office' }).click()
+  await expect(status('Draft')).toBeVisible()
+  const document = page.url()
+  for (const email of ['cmo.head@tracks.local', 'cmo.encoder@tracks.local']) {
+    await signIn(page, email)
+    await page.goto(document)
+    await expect(page.getByText('City Planning returned this AIP to the office.')).toBeVisible()
+    await expect(page.getByText('Two PPAs are missing.')).toBeVisible()
+    await expect(page.getByText(/^Sonia Staff, /)).toBeVisible()
+  }
+  await signIn(page, 'budget@tracks.local')
+  await page.goto(document)
+  await pageLanded(page)
+  await expect(status('Draft')).toBeVisible()
+  await expect(page.getByText('Two PPAs are missing.')).toHaveCount(0)
 })

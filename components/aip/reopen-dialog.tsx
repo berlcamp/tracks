@@ -106,7 +106,7 @@ function ReopenForm({
             placeholder="Wrong file sent in; accepted before the rows were read; and so on."
           />
           <p className="text-xs text-muted-foreground">
-            Kept in the audit log against your name.
+            The office sees this on the AIP, with your name and the date.
           </p>
         </div>
       </div>
