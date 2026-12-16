@@ -87,3 +87,33 @@ test('two encoders, each owning their own rows', async ({ page }) => {
   await expect(page.getByText('CMO has not submitted this document yet.')).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: description })).toHaveCount(0)
 })
+
+test('the bell tells the head of the rows submitted above, until they have looked', async ({ page }) => {
+  const bell = page.getByRole('button', { name: /^Notifications/ })
+  const list = page.getByRole('dialog', { name: 'Notifications' })
+
+  // Whoever did it is not told of it.
+  await signIn(page, 'cmo.encoder@tracks.local')
+  await bell.click()
+  await expect(list.getByText(/Nothing in the last|·/).first()).toBeVisible()
+  await expect(list.getByText(/submitted for your review/)).toHaveCount(0)
+
+  await signIn(page, 'cmo.head@tracks.local')
+  await expect(page.getByRole('button', { name: /^Notifications, \d+ new$/ })).toBeVisible()
+  await bell.click()
+  const entry = list.getByRole('link', { name: /New: \d+ rows? submitted for your review/ }).first()
+  await expect(entry).toBeVisible()
+  if (process.env.BELL_SHOT) {
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: process.env.BELL_SHOT })
+  }
+  await entry.click()
+  await page.waitForURL(/\/aip\/[0-9a-f-]{36}/)
+  await expect(list).toHaveCount(0)
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+  await bell.click()
+  await expect(list.getByText(/submitted for your review/).first()).toBeVisible()
+  await expect(list.getByText('New:')).toHaveCount(0)
+})

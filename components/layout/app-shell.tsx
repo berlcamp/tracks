@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator'
 import type { SessionContext } from '@/lib/auth/session'
 import { ROLE_LABELS } from '@/lib/auth/permissions'
 import { visibleNav } from '@/lib/nav'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 import { listActiveDepartments } from '@/lib/data/aip'
 import { ActAsBanner, ActAsSwitcher } from './act-as-switcher'
 import { AppSidebar } from './app-sidebar'
@@ -72,6 +73,7 @@ export async function AppShell({
               />
             ) : null}
             <ThemeToggle />
+            <NotificationBell key={`${session.role}:${session.department?.id}`} />
             <UserMenu
               fullName={session.profile.full_name}
               email={session.profile.email}

@@ -345,6 +345,21 @@ role in any office.
   needed, and nothing else. Neither it nor the older scripts touch `audit_logs`
   or `ppa_revisions`.
 
+## The bell
+
+`0043`. **A notification is a reading of the logs, never a copy.** `my_notifications()`
+works out from `audit_logs`, `ppa_reviews` and `ppa_revisions` what concerns the role and
+office the request acts as; its header lists who is told what. Nothing is fanned out when
+something happens, so it follows a change of role and cannot fail a submission.
+
+- It is `security invoker`, so a draft's rows stay private, and the reader's own actions
+  are left out. A new kind of event needs a branch there and words in
+  `lib/notifications/model.ts`, which drops a kind it does not know.
+- `notification_reads` holds one mark per person **per role and office**. Opening the bell
+  moves it to the newest entry shown; what is seen and unseen is grouped apart.
+- It is polled from `/api/notifications`, a route and not a server action, because actions
+  run one at a time and a save would wait behind the poll.
+
 ## City Planning edits, and the trail says so
 
 City Planning has always been able to correct any office's row — `can_edit_ppa`
@@ -1009,11 +1024,11 @@ type scale match.
 npm run db:start     # local Supabase on 548xx
 npm run db:reset     # wipe local DB, re-apply migrations + seed
 npm run db:users     # create the local sign-ins (localhost only), incl. a two-office one
-npm test             # 378 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
-npm run test:db      # 803 SQL tests against a throwaway Postgres.app database
+npm test             # 384 unit tests — exporter, template fidelity, grid, permissions, deck, history, PPMP, profile
+npm run test:db      # 826 SQL tests against a throwaway Postgres.app database
 npm run typecheck
 npm run export:demo  # build a real .xlsx from the local database
-npm run test:e2e     # 95 Playwright tests against the local stack (2 skip themselves on a fresh stack)
+npm run test:e2e     # 96 Playwright tests against the local stack (2 skip themselves on a fresh stack)
 npm run dev          # localhost:3000
 npm run build
 ```

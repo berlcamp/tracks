@@ -241,6 +241,23 @@ export function ManualContent() {
             city-wide role.</li>
           <li>The sun/moon button at the top-right switches between light and dark themes.</li>
         </Bullets>
+        <H3>Notifications</H3>
+        <P>The bell beside your name shows how many things have happened since you last looked, on
+          the AIPs and PPAs your role answers for. Open it to read the last 30 days, and choose an
+          entry to open its AIP. Your own actions are not listed.</P>
+        <RefTable
+          caption="Who is notified of what"
+          head={['Role', 'Notified when']}
+          rows={[
+            [DEPT, 'A PPA you encoded is approved, returned, edited or deleted by someone else; your office’s AIP is submitted, returned or accepted'],
+            [HEAD, 'An encoder submits rows or takes them back; City Planning approves, returns or edits your PPAs; returned items are corrected; the AIP is returned or accepted'],
+            [CPSO, 'An office submits its AIP or corrects a returned item'],
+            [ADMIN, 'The same, and when an AIP is accepted'],
+            ['Offices and City Planning', 'The consolidated programme moves to the LDC, the Mayor, the Council, or is approved'],
+            ['Budget, Accounting, BAC and viewers', 'The programme is approved or closed'],
+          ]}
+        />
+        <P>If you work for more than one office, the bell shows the office you are working as.</P>
         <H3>Messages</H3>
         <P>After an action, a short message appears at the corner of the screen: green when it
           worked, red with the reason when it was refused. A refusal always says why — read it
